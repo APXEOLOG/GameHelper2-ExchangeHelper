@@ -81,7 +81,7 @@ namespace ExchangeHelper
                 this.reader?.Reset();
             }
 
-            ImGui.Text($"{this.PluginText.T("settings.status", "Status")}: {this.reader?.Status ?? "disabled"}");
+            ImGui.TextUnformatted($"{this.PluginText.T("settings.status", "Status")}: {this.reader?.Status ?? "disabled"}");
             if (this.lastError.Length > 0) ImGui.TextWrapped($"Last error: {this.lastError}");
         }
 
@@ -152,21 +152,21 @@ namespace ExchangeHelper
                 return;
             }
 
-            ImGui.Text($"Fill now at {Pricing.FormatRate(book.BestAvailable ?? double.NaN)}   " +
+            ImGui.TextUnformatted($"Fill now at {Pricing.FormatRate(book.BestAvailable ?? double.NaN)}   " +
                        $"Front seller at {Pricing.FormatRate(book.BestCompeting ?? double.NaN)}");
             var minWall = Math.Max(0, this.Settings.MinWallStock);
 
             if (state.HaveAmount > 0)
             {
                 ImGui.Spacing();
-                ImGui.Text($"Selling {state.HaveAmount:N0} (typed in I Have; may keep up to {this.Settings.SellAllMaxKeepPercent}% if that rounds better):");
+                ImGui.TextUnformatted($"Selling {state.HaveAmount:N0} (typed in I Have; may keep up to {this.Settings.SellAllMaxKeepPercent}% if that rounds better):");
                 this.DrawSuggestions("##typed", this.Suggestions(book, state.HaveAmount));
             }
 
             if (this.Settings.ShowSellAll && state.Owned is > 0)
             {
                 ImGui.Spacing();
-                ImGui.Text($"Sell all ({state.Owned:N0} owned):");
+                ImGui.TextUnformatted($"Sell all ({state.Owned:N0} owned):");
                 this.DrawSuggestions("##sellall", this.Suggestions(book, state.Owned.Value));
             }
             else if (state.HaveAmount <= 0)
@@ -176,7 +176,7 @@ namespace ExchangeHelper
 
             if (state.HaveAmount > 0 && state.WantAmount > 0)
             {
-                ImGui.Text($"Your order: {state.WantAmount:N0} for {state.HaveAmount:N0} " +
+                ImGui.TextUnformatted($"Your order: {state.WantAmount:N0} for {state.HaveAmount:N0} " +
                            $"({Pricing.FormatRate((double)state.HaveAmount / state.WantAmount, exact: true)}): " +
                            Pricing.Describe(book, state.HaveAmount, state.WantAmount));
             }

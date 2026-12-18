@@ -15,6 +15,7 @@ For each option it shows the number to type into **I Want**, the exact ratio, an
 
 - **Sell all:** the same three options for everything you own.
 - **Rounding and lots:** both fields take whole numbers, so an amount may not divide well at the target ratio. For each option the plugin tries every amount from yours down to 5% less (a setting) and picks the order that gives away the least to rounding; ties go to selling more. "keeps N" says how many it holds back.
+- **Thin spread:** when no whole-number order fits between the front seller and the best buyer (common with small amounts of valuable currency), Undercut and Before wall join that seller's queue at the closest ratio that doesn't fill now, and say so ("no room to undercut").
 - **Realistic lots:** the game stores each order in lowest terms (its "lot", e.g. 64 : 23), and an order seems to fill only in whole lots. An order like 201 for 200 is one indivisible lot, so it fills a little or not at all. The plugin only suggests lots no bigger than those already in the book (at least 20 per side), giving up at most 3% of the price for that. When no such lot is close enough, it shows the plain order with "odd lot, may fill only partly". The Lot column shows each suggestion's lot.
 
 The order book is read from game memory, so you don't need to hover "Market Ratio". It's the same data as that tooltip: 5 rows per side plus the "and beyond" total.

@@ -77,25 +77,42 @@ namespace ExchangeHelper
             var limits = Limits(book);
             var fill = book.BestAvailable;
             var result = new List<Suggestion>();
-            foreach (var t in Targets(book, wallFactor, minWall))
+            bool BookSized(int h, int w)
             {
+                var g = Gcd(h, w);
+                return h / g <= limits.Have && w / g <= limits.Want;
+            }
+
+            foreach (var target in Targets(book, wallFactor, minWall))
+            {
+                var t = target;
+
                 // Best order whose lot looks like the book's, giving up at most MaxLotLoss of the price for it.
-                var (bestHave, bestWant) = Search(amount, minHave, t, fill, (h, w) =>
-                {
-                    var g = Gcd(h, w);
-                    return h / g <= limits.Have && w / g <= limits.Want;
-                });
+                var (bestHave, bestWant) = Search(amount, minHave, t, fill, BookSized);
                 var note = string.Empty;
                 if (bestHave == 0)
                 {
                     // No book-sized lot nearby: the plain order, with a warning.
                     (bestHave, bestWant) = Search(amount, minHave, t, fill, (_, _) => true);
-                    note = "odd lot, may fill only partly";
+                    note = bestHave == 0 ? string.Empty : "odd lot, may fill only partly";
+                }
+
+                if (bestHave == 0 && t.Mode == Mode.Beat)
+                {
+                    // No whole-number order fits between this row and the buyers (thin spread, small
+                    // amount): join the row's queue at the closest ratio that doesn't fill now.
+                    t = t with { Mode = Mode.Join, Note = t.Name == "Undercut" ? "no room to undercut; queues with the front seller" : $"no room in front; queues with it ({t.Note})" };
+                    (bestHave, bestWant) = Search(amount, minHave, t, fill, BookSized);
+                    if (bestHave == 0)
+                    {
+                        (bestHave, bestWant) = Search(amount, minHave, t, fill, (_, _) => true);
+                        note = bestHave == 0 ? string.Empty : "odd lot, may fill only partly";
+                    }
                 }
 
                 if (bestHave > 0 && bestHave < amount) note = note.Length == 0 ? $"keeps {amount - bestHave:N0}" : $"{note}; keeps {amount - bestHave:N0}";
                 result.Add(bestHave == 0
-                    ? Make(book, t, amount, MaxWant(amount, t), string.Empty)
+                    ? new Suggestion(t.Name, amount, 0, 0, "amount too small")
                     : Make(book, t, bestHave, bestWant, note));
             }
 
@@ -113,11 +130,34 @@ namespace ExchangeHelper
             var bestLoss = double.MaxValue;
             for (var h = amount; h >= minHave; h--)
             {
+                if (t.Mode == Mode.Join)
+                {
+                    // Ask at least the row's ratio (queue with it or just behind), the closest first.
+                    var low = Math.Max(1, (int)Math.Ceiling((h / t.Rate) - 1e-9));
+                    var high = Math.Min(MaxAmount, Math.Max(low + 1, (int)Math.Floor(low * (1 + MaxLotLoss))));
+                    for (var w = low; w <= high; w++)
+                    {
+                        if (fill is { } f && (double)h / w >= f - 1e-9) continue;
+                        if (!allowed(h, w)) continue;
+                        var extra = w - (h / t.Rate);
+                        if (extra < bestLoss - 1e-9)
+                        {
+                            bestLoss = extra;
+                            bestHave = h;
+                            bestWant = w;
+                        }
+
+                        break;
+                    }
+
+                    continue;
+                }
+
                 var top = MaxWant(h, t);
                 var bottom = Math.Max(1, Math.Min(top - 1, (int)Math.Ceiling(top * (1 - MaxLotLoss))));
                 for (var w = top; w >= bottom; w--)
                 {
-                    if (t.Strict && fill is { } f && (double)h / w >= f - 1e-9) break;
+                    if (t.Mode == Mode.Beat && fill is { } f && (double)h / w >= f - 1e-9) break;
                     if (!allowed(h, w)) continue;
                     var loss = (h / t.Rate) - w;
                     if (loss < bestLoss - 1e-9)
@@ -215,21 +255,31 @@ namespace ExchangeHelper
         /// <summary>Smallest lot limit per side, so a book of only whole ratios still allows steps like 15 : 2.</summary>
         private const int MinLot = 20;
 
-        /// <summary>
-        ///     A target ratio. Strict targets must be beaten (more of my item per wanted item than the row
-        ///     I want to get in front of); Instant only has to reach the best buyer's ratio.
-        /// </summary>
-        private sealed record Target(string Name, double Rate, bool Strict, string Note);
+        /// <summary>How an order relates to its target ratio.</summary>
+        private enum Mode
+        {
+            /// <summary>Reach the best buyer's ratio (Instant).</summary>
+            Fill,
+
+            /// <summary>Strictly cheaper than the target row, without crossing the book.</summary>
+            Beat,
+
+            /// <summary>The target row's ratio or just behind it, without crossing the book.</summary>
+            Join,
+        }
+
+        /// <summary>A target ratio and how to meet it.</summary>
+        private sealed record Target(string Name, double Rate, Mode Mode, string Note);
 
         private static List<Target> Targets(OrderBook book, double wallFactor, int minWall)
         {
             var targets = new List<Target>();
-            if (book.BestAvailable is { } fill) targets.Add(new Target("Instant", fill, false, "fills now"));
+            if (book.BestAvailable is { } fill) targets.Add(new Target("Instant", fill, Mode.Fill, "fills now"));
             var rows = book.Competing.Where(r => !r.IsTail).ToList();
             if (rows.Count == 0) return targets;
 
             // Undercut: one step cheaper than the front seller.
-            targets.Add(new Target("Undercut", rows[0].Rate, true, string.Empty));
+            targets.Add(new Target("Undercut", rows[0].Rate, Mode.Beat, string.Empty));
 
             // Before the wall: one step in front of the first big row, behind the small ones. Without a
             // clear wall, in front of the biggest row instead of at the back of the book.
@@ -237,19 +287,19 @@ namespace ExchangeHelper
             if (wallIndex is null)
             {
                 var biggest = rows.Select((r, i) => (r.Count, i)).Max().i;
-                targets.Add(new Target("Before wall", rows[biggest].Rate, true, $"no clear wall; ahead of the biggest row ({rows[biggest].Count:N0})"));
+                targets.Add(new Target("Before wall", rows[biggest].Rate, Mode.Beat, $"no clear wall; ahead of the biggest row ({rows[biggest].Count:N0})"));
             }
             else
             {
                 var w = rows[wallIndex.Value];
-                targets.Add(new Target("Before wall", w.Rate, true, wallIndex == 0 ? "wall is at the front" : $"wall {w.Count:N0} at {FormatRate(w.Rate)}"));
+                targets.Add(new Target("Before wall", w.Rate, Mode.Beat, wallIndex == 0 ? "wall is at the front" : $"wall {w.Count:N0} at {FormatRate(w.Rate)}"));
             }
 
             return targets;
         }
 
         /// <summary>The most I can ask for <paramref name="have" /> items and still meet the target.</summary>
-        private static int MaxWant(int have, Target t) => Math.Min(MaxAmount, t.Strict
+        private static int MaxWant(int have, Target t) => Math.Min(MaxAmount, t.Mode == Mode.Beat
             ? (int)Math.Ceiling((have / t.Rate) - 1e-9) - 1
             : (int)Math.Floor((have / t.Rate) + 1e-9));
 
@@ -258,14 +308,7 @@ namespace ExchangeHelper
             static string Join(string a, string b) => a.Length == 0 ? b : b.Length == 0 ? a : $"{a}; {b}";
             if (want < 1) return new Suggestion(t.Name, have, 0, 0, "amount too small");
             var rate = (double)have / want;
-            if (t.Strict && book.BestAvailable is { } fill && rate >= fill - 1e-9)
-            {
-                // Spread too thin: this would cross the book and fill like Instant.
-                var instant = (int)Math.Floor((have / fill) + 1e-9);
-                return new Suggestion(t.Name, have, Math.Max(instant, 1), 0, Join("would fill now (no spread)", extraNote));
-            }
-
-            return new Suggestion(t.Name, have, want, t.Strict ? AheadOf(book.Competing, rate) : 0, Join(t.Note, extraNote));
+            return new Suggestion(t.Name, have, want, t.Mode == Mode.Fill ? 0 : AheadOf(book.Competing, rate), Join(t.Note, extraNote));
         }
     }
 }
