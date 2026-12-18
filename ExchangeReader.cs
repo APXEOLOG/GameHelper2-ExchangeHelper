@@ -43,6 +43,9 @@ namespace ExchangeHelper
     internal sealed class ExchangeReader
     {
         private const int RowSize = 16;
+
+        /// <summary>Rows shown per side before the "and beyond" tail.</summary>
+        private const int VisibleRows = 5;
         private const int CalibrationScanBytes = 0x1000;
 
         /// <summary>The two ways of reading the lists must differ at least this much (log scale) to pick one.</summary>
@@ -253,12 +256,13 @@ namespace ExchangeHelper
         /// </summary>
         private static double? Distance(List<RawRow> buyers, List<RawRow> sellers, double market)
         {
+            // A side may be empty (nobody buying or selling): use whichever sides exist.
             var b = buyers.FirstOrDefault(r => !r.Tail);
             var s = sellers.FirstOrDefault(r => !r.Tail);
-            if (b.Give == 0 || s.Get == 0) return null;
-            var buyerRate = (double)b.Get / b.Give;
-            var sellerRate = (double)s.Give / s.Get;
-            return (Math.Abs(Math.Log(buyerRate / market)) + Math.Abs(Math.Log(sellerRate / market))) / 2;
+            var terms = new List<double>();
+            if (b.Give != 0) terms.Add(Math.Abs(Math.Log((double)b.Get / b.Give / market)));
+            if (s.Get != 0) terms.Add(Math.Abs(Math.Log((double)s.Give / s.Get / market)));
+            return terms.Count == 0 ? null : terms.Average();
         }
 
         private readonly record struct RawRow(ushort Give, ushort Get, int Count, bool Tail);
@@ -267,7 +271,8 @@ namespace ExchangeHelper
         {
             rows = new List<RawRow>();
             var span = vector.Last.ToInt64() - vector.First.ToInt64();
-            if (vector.First == IntPtr.Zero || span <= 0 || span % RowSize != 0 || span > RowSize * 64) return false;
+            if (span == 0 && vector.End.ToInt64() >= vector.First.ToInt64()) return true; // no orders on this side
+            if (vector.First == IntPtr.Zero || span < 0 || span % RowSize != 0 || span > RowSize * 64) return false;
             var bytes = Mem.ReadArray<byte>(vector.First, (int)span);
             if (bytes.Length != span) return false;
             for (var i = 0; i < bytes.Length; i += RowSize)
@@ -288,8 +293,9 @@ namespace ExchangeHelper
                 rows.Add(new RawRow(give, get, count, false));
             }
 
-            // Every list we have seen ends with the tail row; requiring it keeps random memory out.
-            return rows.Count > 0 && rows[^1].Tail;
+            // A full list (5 rows) ends with the "and beyond" tail row; a short one has none. Requiring the
+            // tail on full lists keeps random memory out.
+            return rows.Count > 0 && (rows[^1].Tail || rows.Count < VisibleRows);
         }
 
         /// <summary>Owned counts come from the (usually hidden) item picker, which keeps them after closing.</summary>
