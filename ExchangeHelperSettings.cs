@@ -20,7 +20,7 @@ namespace ExchangeHelper
         /// <summary>Also suggest orders for selling everything you own.</summary>
         public bool ShowSellAll = true;
 
-        /// <summary>"Sell all" may keep up to this share (percent) when a smaller amount rounds better.</summary>
+        /// <summary>Suggestions may sell up to this share (percent) less when a smaller amount rounds better.</summary>
         public int SellAllMaxKeepPercent = 5;
 
         /// <summary>Also list the order book rows in the panel.</summary>

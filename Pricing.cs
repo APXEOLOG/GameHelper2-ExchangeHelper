@@ -7,8 +7,10 @@ namespace ExchangeHelper
     /// <summary>
     ///     One order-book row. <see cref="Rate" /> is always "my item per 1 wanted item" (how many of the
     ///     item I sell go for one of the item I want), so a higher rate is a cheaper offer for my item.
+    ///     <see cref="HaveLot" />:<see cref="WantLot" /> is the row's order as stored (my item : wanted item),
+    ///     which the game keeps in lowest terms, e.g. 64 : 23.
     /// </summary>
-    public readonly record struct BookRow(double Rate, int Count, bool IsTail);
+    public readonly record struct BookRow(double Rate, int Count, bool IsTail, int HaveLot = 0, int WantLot = 0);
 
     /// <summary>The order book from the seller's point of view.</summary>
     public sealed class OrderBook
@@ -37,7 +39,15 @@ namespace ExchangeHelper
     {
         /// <summary>Gets my items per wanted item for this order.</summary>
         public double Rate => this.Want > 0 ? (double)this.Have / this.Want : double.PositiveInfinity;
+
+        /// <summary>Gets the order in lowest terms ("49 : 12"), the unit it fills in.</summary>
+        public string Lot => this.Want > 0 && this.Have > 0
+            ? $"{this.Have / Pricing.Gcd(this.Have, this.Want)} : {this.Want / Pricing.Gcd(this.Have, this.Want)}"
+            : "-";
     }
+
+    /// <summary>The largest lot (order in lowest terms) the current book uses, per side.</summary>
+    public readonly record struct LotLimits(int Have, int Want);
 
     /// <summary>
     ///     Pure pricing rules (no game access), so they can be tested on their own.
@@ -45,41 +55,70 @@ namespace ExchangeHelper
     public static class Pricing
     {
         /// <summary>
-        ///     Builds the three suggestions for selling exactly <paramref name="have" /> items.
+        ///     Builds the three suggestions for selling up to <paramref name="amount" /> items: the typed amount,
+        ///     or everything owned for "sell all". For each option it tries every amount from
+        ///     <paramref name="amount" /> down to <paramref name="maxKeepFraction" /> less and every "I Want"
+        ///     that meets the option's target ratio, keeping only orders whose lot (the order in lowest terms)
+        ///     is no bigger than the lots already in the book: an odd lot like 200 : 199 can only fill whole,
+        ///     so it fills a little or not at all. Of those, it picks the order that gives away the least to
+        ///     rounding (measured at the target ratio); ties go to selling more.
         /// </summary>
         /// <param name="book">Order book.</param>
-        /// <param name="have">How many items to sell.</param>
+        /// <param name="amount">How many items to sell at most.</param>
         /// <param name="wallFactor">A competing row is a wall when its count is at least this times the median of the other rows.</param>
         /// <param name="minWall">...and at least this many.</param>
-        public static List<Suggestion> Suggest(OrderBook book, int have, double wallFactor, int minWall)
+        /// <param name="maxKeepFraction">Share of <paramref name="amount" /> that may stay unsold when that rounds better.</param>
+        public static List<Suggestion> Suggest(OrderBook book, int amount, double wallFactor, int minWall, double maxKeepFraction)
         {
-            if (have <= 0) return new List<Suggestion>();
-            have = Math.Min(have, MaxAmount);
-            return Targets(book, wallFactor, minWall).Select(t => Make(book, t, have, MaxWant(have, t), string.Empty)).ToList();
-        }
-
-        /// <summary>
-        ///     "Sell all": for each option, the amount to sell (all of <paramref name="owned" />, or up to
-        ///     <paramref name="maxKeepFraction" /> less) whose whole-number order loses the least to rounding.
-        ///     Selling 200 of 201 can be better than 201 when 201 doesn't divide well at the target ratio.
-        /// </summary>
-        public static List<Suggestion> SuggestSellAll(OrderBook book, int owned, double wallFactor, int minWall, double maxKeepFraction)
-        {
-            if (owned <= 0) return new List<Suggestion>();
-            owned = Math.Min(owned, MaxAmount);
-            var minHave = Math.Max(1, owned - (int)Math.Floor(owned * Math.Clamp(maxKeepFraction, 0, 0.5)));
-            minHave = Math.Max(minHave, owned - MaxSellAllSteps);
+            if (amount <= 0) return new List<Suggestion>();
+            amount = Math.Min(amount, MaxAmount);
+            var minHave = Math.Max(1, amount - (int)Math.Floor(amount * Math.Clamp(maxKeepFraction, 0, 0.5)));
+            minHave = Math.Max(minHave, amount - MaxSellAllSteps);
+            var limits = Limits(book);
+            var fill = book.BestAvailable;
             var result = new List<Suggestion>();
             foreach (var t in Targets(book, wallFactor, minWall))
             {
-                // Loss = wanted items given up to rounding, measured at the target ratio. Unsold items are kept,
-                // so they cost nothing here; ties go to selling more.
-                int bestHave = 0, bestWant = 0;
-                var bestLoss = double.MaxValue;
-                for (var h = owned; h >= minHave; h--)
+                // Best order whose lot looks like the book's, giving up at most MaxLotLoss of the price for it.
+                var (bestHave, bestWant) = Search(amount, minHave, t, fill, (h, w) =>
                 {
-                    var w = MaxWant(h, t);
-                    if (w < 1) continue;
+                    var g = Gcd(h, w);
+                    return h / g <= limits.Have && w / g <= limits.Want;
+                });
+                var note = string.Empty;
+                if (bestHave == 0)
+                {
+                    // No book-sized lot nearby: the plain order, with a warning.
+                    (bestHave, bestWant) = Search(amount, minHave, t, fill, (_, _) => true);
+                    note = "odd lot, may fill only partly";
+                }
+
+                if (bestHave > 0 && bestHave < amount) note = note.Length == 0 ? $"keeps {amount - bestHave:N0}" : $"{note}; keeps {amount - bestHave:N0}";
+                result.Add(bestHave == 0
+                    ? Make(book, t, amount, MaxWant(amount, t), string.Empty)
+                    : Make(book, t, bestHave, bestWant, note));
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        ///     The (have, want) between <paramref name="minHave" /> and <paramref name="amount" /> that meets
+        ///     the target, doesn't cross the book (strict targets), passes <paramref name="allowed" />, and gives
+        ///     away the least at the target ratio. (0, 0) if none.
+        /// </summary>
+        private static (int Have, int Want) Search(int amount, int minHave, Target t, double? fill, Func<int, int, bool> allowed)
+        {
+            int bestHave = 0, bestWant = 0;
+            var bestLoss = double.MaxValue;
+            for (var h = amount; h >= minHave; h--)
+            {
+                var top = MaxWant(h, t);
+                var bottom = Math.Max(1, Math.Min(top - 1, (int)Math.Ceiling(top * (1 - MaxLotLoss))));
+                for (var w = top; w >= bottom; w--)
+                {
+                    if (t.Strict && fill is { } f && (double)h / w >= f - 1e-9) break;
+                    if (!allowed(h, w)) continue;
                     var loss = (h / t.Rate) - w;
                     if (loss < bestLoss - 1e-9)
                     {
@@ -87,15 +126,32 @@ namespace ExchangeHelper
                         bestHave = h;
                         bestWant = w;
                     }
-                }
 
-                var note = bestHave > 0 && bestHave < owned ? $"keeps {owned - bestHave:N0}" : string.Empty;
-                result.Add(bestHave == 0
-                    ? new Suggestion(t.Name, owned, 0, 0, "amount too small")
-                    : Make(book, t, bestHave, bestWant, note));
+                    break;
+                }
             }
 
-            return result;
+            return (bestHave, bestWant);
+        }
+
+        /// <summary>
+        ///     Largest lot per side among the visible rows, but at least <see cref="MinLot" />, so a book of
+        ///     only whole ratios (1 : 8, 1 : 10) still allows a small step between them.
+        /// </summary>
+        public static LotLimits Limits(OrderBook book)
+        {
+            var rows = book.Available.Concat(book.Competing).Where(r => !r.IsTail && r.HaveLot > 0 && r.WantLot > 0).ToList();
+            if (rows.Count == 0) return new LotLimits(MaxAmount, MaxAmount);
+            var have = rows.Max(r => r.HaveLot / Gcd(r.HaveLot, r.WantLot));
+            var want = rows.Max(r => r.WantLot / Gcd(r.HaveLot, r.WantLot));
+            return new LotLimits(Math.Max(have, MinLot), Math.Max(want, MinLot));
+        }
+
+        /// <summary>Greatest common divisor.</summary>
+        public static int Gcd(int a, int b)
+        {
+            while (b != 0) (a, b) = (b, a % b);
+            return Math.Max(a, 1);
         }
 
         /// <summary>
@@ -150,8 +206,14 @@ namespace ExchangeHelper
         /// <summary>Largest amount the game accepts in one field (orders are stored as u16).</summary>
         private const int MaxAmount = 65535;
 
-        /// <summary>Cap on how many amounts "sell all" tries per option.</summary>
+        /// <summary>Cap on how many amounts are tried per option.</summary>
         private const int MaxSellAllSteps = 2000;
+
+        /// <summary>Most of the price (share of "I Want") a book-sized lot may cost; beyond that, warn instead.</summary>
+        private const double MaxLotLoss = 0.03;
+
+        /// <summary>Smallest lot limit per side, so a book of only whole ratios still allows steps like 15 : 2.</summary>
+        private const int MinLot = 20;
 
         /// <summary>
         ///     A target ratio. Strict targets must be beaten (more of my item per wanted item than the row

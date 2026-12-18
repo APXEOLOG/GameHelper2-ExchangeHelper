@@ -23,6 +23,7 @@ namespace ExchangeHelper
         private DateTime pausedUntil = DateTime.MinValue;
         private DateTime nextSnapshot = DateTime.MinValue;
         private string lastError = string.Empty;
+        private readonly Dictionary<string, List<Suggestion>> suggestionCache = new();
 
         private string SettingPathname => Path.Join(this.DllDirectory, "config", "settings.txt");
 
@@ -61,7 +62,7 @@ namespace ExchangeHelper
             ImGui.Indent();
             ImGui.BeginDisabled(!this.Settings.ShowSuggestions);
             ImGui.Checkbox(this.PluginText.Label("settings.show_sell_all", "Also suggest \"sell all\" orders", "ShowSellAll"), ref this.Settings.ShowSellAll);
-            ImGui.SliderInt(this.PluginText.Label("settings.sell_all_keep", "Sell all: may keep up to (%)", "SellAllKeep"), ref this.Settings.SellAllMaxKeepPercent, 0, 20);
+            ImGui.SliderInt(this.PluginText.Label("settings.sell_all_keep", "May keep up to (%)", "SellAllKeep"), ref this.Settings.SellAllMaxKeepPercent, 0, 20);
             ImGuiHelper.ToolTip(this.PluginText.T("settings.sell_all_keep_tooltip", "Orders are whole numbers, so all you own may not divide well at the target ratio. \"Sell all\" may sell a few less (up to this share) when that loses less to rounding; the rest stays with you."));
             ImGui.Checkbox(this.PluginText.Label("settings.show_book", "Also list the order book", "ShowBook"), ref this.Settings.ShowBook);
             ImGui.SliderFloat(this.PluginText.Label("settings.wall_factor", "Wall: times the median row", "WallFactor"), ref this.Settings.WallFactor, 2f, 20f, "%.1f");
@@ -158,18 +159,15 @@ namespace ExchangeHelper
             if (state.HaveAmount > 0)
             {
                 ImGui.Spacing();
-                ImGui.Text($"Selling {state.HaveAmount:N0} (typed in I Have):");
-                this.DrawSuggestions("##typed", Pricing.Suggest(book, state.HaveAmount, this.Settings.WallFactor, minWall), showHave: false);
+                ImGui.Text($"Selling {state.HaveAmount:N0} (typed in I Have; may keep up to {this.Settings.SellAllMaxKeepPercent}% if that rounds better):");
+                this.DrawSuggestions("##typed", this.Suggestions(book, state.HaveAmount));
             }
 
             if (this.Settings.ShowSellAll && state.Owned is > 0)
             {
                 ImGui.Spacing();
-                ImGui.Text($"Sell all ({state.Owned:N0} owned; may keep up to {this.Settings.SellAllMaxKeepPercent}% if that rounds better):");
-                this.DrawSuggestions(
-                    "##sellall",
-                    Pricing.SuggestSellAll(book, state.Owned.Value, this.Settings.WallFactor, minWall, this.Settings.SellAllMaxKeepPercent / 100.0),
-                    showHave: true);
+                ImGui.Text($"Sell all ({state.Owned:N0} owned):");
+                this.DrawSuggestions("##sellall", this.Suggestions(book, state.Owned.Value));
             }
             else if (state.HaveAmount <= 0)
             {
@@ -205,18 +203,31 @@ namespace ExchangeHelper
             ImGui.End();
         }
 
-        private void DrawSuggestions(string id, List<Suggestion> suggestions, bool showHave)
+        /// <summary>Suggestions for <paramref name="amount" />, recomputed only when the book or settings change.</summary>
+        private List<Suggestion> Suggestions(OrderBook book, int amount)
         {
-            if (suggestions.Count == 0 || !ImGui.BeginTable(id, showHave ? 6 : 5, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.BordersInnerV))
+            var key = string.Join(";", book.Available.Concat(book.Competing).Select(r => $"{r.HaveLot}:{r.WantLot}x{r.Count}")) +
+                      $"|{amount}|{this.Settings.WallFactor}|{this.Settings.MinWallStock}|{this.Settings.SellAllMaxKeepPercent}";
+            if (this.suggestionCache.TryGetValue(key, out var cached)) return cached;
+            if (this.suggestionCache.Count > 16) this.suggestionCache.Clear();
+            var result = Pricing.Suggest(book, amount, this.Settings.WallFactor, Math.Max(0, this.Settings.MinWallStock), this.Settings.SellAllMaxKeepPercent / 100.0);
+            this.suggestionCache[key] = result;
+            return result;
+        }
+
+        private void DrawSuggestions(string id, List<Suggestion> suggestions)
+        {
+            if (suggestions.Count == 0 || !ImGui.BeginTable(id, 7, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.BordersInnerV))
             {
                 return;
             }
 
             var green = new Vector4(0.55f, 1f, 0.55f, 1f);
             ImGui.TableSetupColumn("Option");
-            if (showHave) ImGui.TableSetupColumn("Type in I Have");
+            ImGui.TableSetupColumn("Type in I Have");
             ImGui.TableSetupColumn("Type in I Want");
             ImGui.TableSetupColumn("Ratio");
+            ImGui.TableSetupColumn("Lot");
             ImGui.TableSetupColumn("Ahead of you");
             ImGui.TableSetupColumn("Note");
             ImGui.TableHeadersRow();
@@ -225,12 +236,9 @@ namespace ExchangeHelper
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
                 ImGui.Text(s.Name);
-                if (showHave)
-                {
-                    ImGui.TableNextColumn();
-                    if (s.Want > 0) ImGui.TextColored(green, s.Have.ToString("N0"));
-                    else ImGui.Text("-");
-                }
+                ImGui.TableNextColumn();
+                if (s.Want > 0) ImGui.TextColored(green, s.Have.ToString("N0"));
+                else ImGui.Text("-");
 
                 ImGui.TableNextColumn();
                 if (s.Want > 0)
@@ -246,6 +254,8 @@ namespace ExchangeHelper
 
                 ImGui.TableNextColumn();
                 ImGui.Text(s.Want > 0 ? Pricing.FormatRate(s.Rate, exact: true) : "-");
+                ImGui.TableNextColumn();
+                ImGui.TextDisabled(s.Lot);
                 ImGui.TableNextColumn();
                 ImGui.Text(s.Name == "Instant" ? "-" : s.Ahead.ToString("N0"));
                 ImGui.TableNextColumn();
@@ -280,8 +290,9 @@ namespace ExchangeHelper
                 marketRate = state.Book?.MarketRate,
                 available = state.Book?.Available,
                 competing = state.Book?.Competing,
-                suggestions = state.Book == null ? null : Pricing.Suggest(state.Book, amount, this.Settings.WallFactor, this.Settings.MinWallStock),
-                sellAll = state.Book == null || state.Owned is not > 0 ? null : Pricing.SuggestSellAll(state.Book, state.Owned.Value, this.Settings.WallFactor, this.Settings.MinWallStock, this.Settings.SellAllMaxKeepPercent / 100.0),
+                lotLimits = state.Book == null ? (LotLimits?)null : Pricing.Limits(state.Book),
+                suggestions = state.Book == null ? null : this.Suggestions(state.Book, amount),
+                sellAll = state.Book == null || state.Owned is not > 0 ? null : this.Suggestions(state.Book, state.Owned.Value),
                 status = this.reader?.Status,
             };
             File.WriteAllText(Path.Join(this.DllDirectory, "debug_snapshot.json"), JsonConvert.SerializeObject(snapshot, Formatting.Indented));

@@ -13,7 +13,9 @@ A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 **Cur
 
 For each option it shows the number to type into **I Want**, the exact ratio, and how much competing stock is queued ahead of you. It also rates the order you have typed ("fills now" or "N ahead") and can list the order book, with the wall marked.
 
-- **Sell all:** the same three options for everything you own. Orders are whole numbers, so all you own may not divide well at the target ratio. For each option the plugin tries every amount from all you own down to 5% less (a setting) and picks the one that loses the least to rounding; ties go to selling more. Example: with 201 Orbs of Chance and buyers at 1 : 1.15, it suggests 199 for 173 (exactly 1 : 1.15) rather than 201 for 174 (1 : 1.155), and tells you it keeps 2.
+- **Sell all:** the same three options for everything you own.
+- **Rounding and lots:** both fields take whole numbers, so an amount may not divide well at the target ratio. For each option the plugin tries every amount from yours down to 5% less (a setting) and picks the order that gives away the least to rounding; ties go to selling more. "keeps N" says how many it holds back.
+- **Realistic lots:** the game stores each order in lowest terms (its "lot", e.g. 64 : 23), and an order seems to fill only in whole lots. An order like 201 for 200 is one indivisible lot, so it fills a little or not at all. The plugin only suggests lots no bigger than those already in the book (at least 20 per side), giving up at most 3% of the price for that. When no such lot is close enough, it shows the plain order with "odd lot, may fill only partly". The Lot column shows each suggestion's lot.
 
 The order book is read from game memory, so you don't need to hover "Market Ratio". It's the same data as that tooltip: 5 rows per side plus the "and beyond" total.
 
@@ -32,7 +34,7 @@ The order book is read from game memory, so you don't need to hover "Market Rati
 | Show owned count | on | The `(264)` label. Offsets move it. |
 | Show price suggestions | on | The panel. Offsets move it relative to the window's top-right corner. |
 | Also suggest "sell all" orders | on | The sell-all table. |
-| Sell all: may keep up to (%) | 5 | How much "sell all" may hold back when a smaller amount rounds better. 0 = always sell everything. |
+| May keep up to (%) | 5 | How much a suggestion may hold back when a smaller amount rounds better or fits a normal lot. 0 = always sell the full amount. |
 | Also list the order book | on | Both sides of the book, with the first wall marked. |
 | Wall: times the median row | 5 | A competing row is a wall when its stock is at least this many times the median row... |
 | Wall: minimum stock | 100 | ...and at least this much. |

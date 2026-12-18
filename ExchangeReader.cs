@@ -240,8 +240,8 @@ namespace ExchangeHelper
             var sellers = firstIsBuyers ? second : first;
 
             // Buyers give the wanted item and get mine; other sellers give mine and get the wanted item.
-            book.Available.AddRange(buyers.Select(r => r.Tail ? new BookRow(double.NaN, r.Count, true) : new BookRow((double)r.Get / r.Give, r.Count, false)));
-            book.Competing.AddRange(sellers.Select(r => r.Tail ? new BookRow(double.NaN, r.Count, true) : new BookRow((double)r.Give / r.Get, r.Count, false)));
+            book.Available.AddRange(buyers.Select(r => r.Tail ? new BookRow(double.NaN, r.Count, true) : new BookRow((double)r.Get / r.Give, r.Count, false, r.Get, r.Give)));
+            book.Competing.AddRange(sellers.Select(r => r.Tail ? new BookRow(double.NaN, r.Count, true) : new BookRow((double)r.Give / r.Get, r.Count, false, r.Give, r.Get)));
             book.MarketRate = expected;
             book.FirstListIsBuyers = firstIsBuyers;
             return true;
