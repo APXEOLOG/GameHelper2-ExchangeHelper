@@ -260,7 +260,7 @@ namespace ExchangeHelper
             var books = this.seenBooks
                 .Where(kv => kv.Key.StartsWith(state.HaveName + "|", StringComparison.Ordinal) && now - kv.Value.Time <= maxAge)
                 .ToDictionary(kv => kv.Key[(state.HaveName.Length + 1)..], kv => kv.Value);
-            var options = Compare.Targets(state.HaveName, state.WantName, amount, books, this.rates, this.Suggestions);
+            var options = Compare.Targets(state.HaveName, state.WantName, amount, books, this.rates);
             var verdict = options.Count >= 2 ? Compare.Verdict(options, state.WantName, this.Settings.SamePercent) : string.Empty;
             ImGui.Spacing();
             if (verdict.Length > 0)
@@ -374,8 +374,7 @@ namespace ExchangeHelper
                     state.WantName,
                     amount,
                     this.seenBooks.Where(kv => kv.Key.StartsWith(state.HaveName + "|", StringComparison.Ordinal)).ToDictionary(kv => kv.Key[(state.HaveName.Length + 1)..], kv => kv.Value),
-                    this.rates,
-                    this.Suggestions),
+                    this.rates),
                 status = this.reader?.Status,
             };
             File.WriteAllText(Path.Join(this.DllDirectory, "debug_snapshot.json"), JsonConvert.SerializeObject(snapshot, Formatting.Indented));

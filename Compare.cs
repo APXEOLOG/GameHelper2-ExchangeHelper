@@ -69,48 +69,38 @@ namespace ExchangeHelper
 
     /// <summary>One target currency in the comparison.</summary>
     /// <param name="Target">Currency I'd sell for.</param>
-    /// <param name="Instant">Instant order for that target, if computable.</param>
-    /// <param name="Undercut">Undercut order for that target, if computable.</param>
-    /// <param name="InstantWorth">Instant result for the full amount, converted into the current target.</param>
-    /// <param name="UndercutWorth">Undercut result for the full amount, converted into the current target.</param>
+    /// <param name="InstantWorth">What the best buyer pays for the amount, converted into the current target.</param>
+    /// <param name="UndercutWorth">What the front seller asks for the amount, converted into the current target.</param>
     /// <param name="BookTime">When that target's book was seen.</param>
     /// <param name="Rate">Conversion used (current target per 1 <paramref name="Target" />); null if unknown.</param>
-    public sealed record TargetOption(
-        string Target,
-        Suggestion? Instant,
-        Suggestion? Undercut,
-        double? InstantWorth,
-        double? UndercutWorth,
-        DateTime BookTime,
-        Quote? Rate);
+    public sealed record TargetOption(string Target, double? InstantWorth, double? UndercutWorth, DateTime BookTime, Quote? Rate);
 
     /// <summary>Compares selling the same item for different base currencies.</summary>
     public static class Compare
     {
         /// <summary>
-        ///     For each base currency with a recent book for <c>have -> target</c>, the Instant and Undercut orders
-        ///     for <paramref name="amount" /> items and what they're worth in <paramref name="currentWant" />.
-        ///     Worth is scaled to the full amount (per item sold), since an order may keep a few items.
+        ///     For each base currency with a recent book for <c>have -> target</c>: what other players' orders
+        ///     are worth for <paramref name="amount" /> items, converted into <paramref name="currentWant" />.
+        ///     Instant = the best buyer's price, Undercut = the front seller's price. These are the book's
+        ///     prices, not our whole-number orders, so a small amount's rounding doesn't skew the comparison.
         /// </summary>
         public static List<TargetOption> Targets(
             string have,
             string currentWant,
             int amount,
             IReadOnlyDictionary<string, (OrderBook Book, DateTime Time)> booksByTarget,
-            RateStore rates,
-            Func<OrderBook, int, List<Suggestion>> suggest)
+            RateStore rates)
         {
             var result = new List<TargetOption>();
             if (amount <= 0 || !RateStore.IsBase(currentWant)) return result;
             foreach (var target in RateStore.BaseCurrencies)
             {
                 if (target == have || !booksByTarget.TryGetValue(target, out var seen)) continue;
-                var list = suggest(seen.Book, amount);
-                var instant = list.FirstOrDefault(s => s.Name == "Instant" && s.Want > 0);
-                var undercut = list.FirstOrDefault(s => s.Name == "Undercut" && s.Want > 0);
                 var rate = rates.Price(currentWant, target);
-                double? Worth(Suggestion? s) => s == null || rate == null ? null : (double)s.Want / s.Have * amount * rate.Rate;
-                result.Add(new TargetOption(target, instant, undercut, Worth(instant), Worth(undercut), seen.Time, rate));
+
+                // Rates are "my items per wanted item", so the amount buys amount / rate wanted items.
+                double? Worth(double? x) => x is > 0 && rate != null ? amount / x.Value * rate.Rate : null;
+                result.Add(new TargetOption(target, Worth(seen.Book.BestAvailable), Worth(seen.Book.BestCompeting), seen.Time, rate));
             }
 
             return result;

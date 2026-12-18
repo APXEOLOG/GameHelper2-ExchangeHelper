@@ -32,7 +32,7 @@ Rows are 16 bytes each, `(owner gives, owner gets)`; a full list (5 rows) ends w
 
 ## Comparing targets
 
-`Compare.cs` (pure, testable): `RateStore` learns "unit per 1 item" rates from base-pair books (geometric mean of best buyer and front seller), stores both directions, derives a missing pair through the third base currency, and is saved as `config/rates.json`. `ExchangeHelperCore.Remember` records each book whose "I Want" is a base currency (`seenBooks`, keyed `have|want`, used for `CompareBookMinutes`). `Compare.Targets` runs `Pricing.Suggest` on each remembered target book and converts Instant/Undercut results into the current "I Want". Base currencies are matched by English name (`RateStore.BaseCurrencies`).
+`Compare.cs` (pure, testable): `RateStore` learns "unit per 1 item" rates from base-pair books (geometric mean of best buyer and front seller), stores both directions, derives a missing pair through the third base currency, and is saved as `config/rates.json`. `ExchangeHelperCore.Remember` records each book whose "I Want" is a base currency (`seenBooks`, keyed `have|want`, used for `CompareBookMinutes`). `Compare.Targets` takes each remembered target book's best buyer (Instant) and front seller (Undercut) prices for the amount and converts them into the current "I Want"; it deliberately ignores our rounded orders. Base currencies are matched by English name (`RateStore.BaseCurrencies`).
 
 ## Debugging
 

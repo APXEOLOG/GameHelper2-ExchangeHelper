@@ -110,6 +110,21 @@ namespace ExchangeHelper
                     }
                 }
 
+                // With few items the nearest whole-number order can be far from the market (1 item: 3 Divine
+                // when sellers ask 2.10). Nobody fills that, so don't suggest it.
+                if (bestHave > 0 && t.Mode != Mode.Fill && Math.Abs(Math.Log((double)bestHave / bestWant / t.Rate)) > MaxListingGap)
+                {
+                    result.Add(new Suggestion(t.Name, amount, 0, 0, "too few to list near the market"));
+                    continue;
+                }
+
+                if (bestHave > 0 && t.Mode == Mode.Fill)
+                {
+                    // Instant still fills, but say when rounding gives a noticeable part away.
+                    var lost = 1 - (bestWant * t.Rate / bestHave);
+                    if (lost > MaxLotLoss) note = note.Length == 0 ? $"rounding loses {lost * 100:0}%" : $"{note}; rounding loses {lost * 100:0}%";
+                }
+
                 if (bestHave > 0 && bestHave < amount) note = note.Length == 0 ? $"keeps {amount - bestHave:N0}" : $"{note}; keeps {amount - bestHave:N0}";
                 result.Add(bestHave == 0
                     ? new Suggestion(t.Name, amount, 0, 0, "amount too small")
@@ -251,6 +266,9 @@ namespace ExchangeHelper
 
         /// <summary>Most of the price (share of "I Want") a book-sized lot may cost; beyond that, warn instead.</summary>
         private const double MaxLotLoss = 0.03;
+
+        /// <summary>Undercut / Before wall orders further than this (log scale, ~5%) from their target row aren't suggested.</summary>
+        private const double MaxListingGap = 0.05;
 
         /// <summary>Smallest lot limit per side, so a book of only whole ratios still allows steps like 15 : 2.</summary>
         private const int MinLot = 20;
