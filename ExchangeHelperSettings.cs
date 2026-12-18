@@ -23,9 +23,6 @@ namespace ExchangeHelper
         /// <summary>Suggestions may sell up to this share (percent) less when a smaller amount rounds better.</summary>
         public int SellAllMaxKeepPercent = 5;
 
-        /// <summary>Also list the order book rows in the panel.</summary>
-        public bool ShowBook = true;
-
         /// <summary>Compare selling for Exalted, Chaos and Divine, using rates learned from the books you open.</summary>
         public bool ShowCompare = true;
 

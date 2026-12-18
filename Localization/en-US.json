@@ -2,7 +2,6 @@
   "plugin.description": "Currency Exchange helper: shows how many of the offered item you own and suggests orders (fill now, undercut, in front of the first wall) from the live order book. Display only; it never clicks or types.",
   "settings.show_owned": "Show owned count next to \"I Have\"",
   "settings.show_suggestions": "Show price suggestions next to the Currency Exchange",
-  "settings.show_book": "Also list the order book",
   "settings.wall_factor": "Wall: times the median row",
   "settings.wall_tooltip": "A competing row counts as a wall when its stock is at least this many times the median row and at least the minimum below. \"Before wall\" places your order just in front of the first wall.",
   "settings.min_wall": "Wall: minimum stock",

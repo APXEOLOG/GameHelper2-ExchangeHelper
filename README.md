@@ -11,11 +11,11 @@ A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 **Cur
 | **Undercut** | One step cheaper than the front seller, so nobody is ahead of you. |
 | **Before wall** | Sits just in front of the first "wall" (a seller row much bigger than the others), behind the small rows. You wait a bit, but you don't compete with the wall. |
 
-For each option it shows the number to type into **I Want**, the exact ratio, and how much competing stock is queued ahead of you. It also rates the order you have typed ("fills now" or "N ahead") and can list the order book, with the wall marked.
+The panel is one small table: a row per option, a column for the amount you typed and one for selling everything you own. Each cell is what to type, "I Want for I Have" (e.g. `55 for 19`). It also shows how much competing stock is queued ahead of you, and a note only when it matters ("no room to undercut", "odd lot", where the wall is). The top right shows the current Exalted/Chaos and Divine/Chaos rates.
 
 - **Sell all:** the same three options for everything you own.
 - **Rounding and lots:** both fields take whole numbers, so an amount may not divide well at the target ratio. For each option the plugin tries every amount from yours down to 5% less (a setting) and picks the order that gives away the least to rounding; ties go to selling more. "keeps N" says how many it holds back.
-- **Compare Exalted / Chaos / Divine:** every pair can be traded, so the same item may be worth more sold for a different base currency. Switch "I Want" between Exalted, Chaos and Divine for the item you're selling, and the panel compares the Instant and Undercut results of each, converted into the currency you're looking at, with a verdict like "Instant: Exalted is 11.7% better" (under 2% is "about the same", since converting back costs some spread).
+- **Compare Exalted / Chaos / Divine:** every pair can be traded, so the same item may be worth more sold for a different base currency. Switch "I Want" between Exalted, Chaos and Divine for the item you're selling, and the panel adds one line saying which is best, e.g. "Instant: Exalted is 11.7% better" (Instant and Undercut results, converted into the currency you're looking at) (under 2% is "about the same", since converting back costs some spread).
   - The conversion rates are learned from the base pairs' own books (Exalted/Chaos, Chaos/Divine, Exalted/Divine) whenever you open one, using the middle of the spread. A missing pair is worked out through the third currency. Rates are saved in `config/rates.json`, so they survive restarts; each shows its age and turns orange after 30 minutes.
   - Only one book is in memory at a time, so each target's book is remembered for 10 minutes after you saw it. Worth is per item sold, scaled to the full amount (an order may keep a few items).
   - The top right of the panel always shows the current rates, e.g. `1 Chaos = 16.75 Ex   1 Divine = 22.5 Chaos` ("n/a" until seen, "~" when worked out through the third currency, orange when stale).
@@ -39,13 +39,12 @@ The order book is read from game memory, so you don't need to hover "Market Rati
 |---|---|---|
 | Show owned count | on | The `(264)` label. Offsets move it. |
 | Show price suggestions | on | The panel. Offsets move it relative to the window's top-right corner. |
-| Also suggest "sell all" orders | on | The sell-all table. |
+| Also suggest "sell all" orders | on | The "Sell all" column. |
 | May keep up to (%) | 5 | How much a suggestion may hold back when a smaller amount rounds better or fits a normal lot. 0 = always sell the full amount. |
-| Compare Exalted / Chaos / Divine | on | The comparison table. |
+| Compare Exalted / Chaos / Divine | on | The "which currency is best" line. |
 | Compare: use books seen in the last (min) | 10 | How long a target's book stays in the comparison. |
 | Compare: rates are stale after (min) | 30 | Older rates are shown in orange. |
 | Compare: "about the same" below (%) | 2 | Smaller differences aren't called a winner. |
-| Also list the order book | on | Both sides of the book, with the first wall marked. |
 | Wall: times the median row | 5 | A competing row is a wall when its stock is at least this many times the median row... |
 | Wall: minimum stock | 100 | ...and at least this much. |
 | Find the order book again | | Forgets the calibrated offset (see below). |
