@@ -24,8 +24,8 @@ A GameHelper2 plugin. This repo is cloned into `GameHelper2/Plugins/ExchangeHelp
 Exchange window children: `[6]` "I Want" label, `[7][0]` wanted item, `[5]` wanted amount, `[9]` "I Have" label, `[10][0]` offered item, `[8]` offered amount, `[12]` order ratio, `[14]` Market Ratio text (`{1} : {8.40}` markup), `[21]` item picker (rows `[6][1][category][group][row]`, row `[0]` name, `[1][0]` count).
 
 Order book inside the window object, at the calibrated offset (`0x478` on 1.0.0c):
-- `+0x00` std::vector of Available rows
-- `+0x18` std::vector of Competing rows
+- `+0x00` std::vector: first list (buyers or sellers, depending on the item pair)
+- `+0x18` std::vector: second list
 - `+0x40` two `u16`: market rate (wanted, offered)
 
 Rows are 16 bytes each, `(owner gives, owner gets)`; the last row is the `(0, 0, count)` tail. **Which vector holds the buyers depends on the item pair** (first for Alchemy -> Chaos, second for Gemcutter's Prism -> Chaos). `ExchangeReader.TryReadBookAt` picks the reading whose best buyer and best seller are closer to the Market Ratio (log scale). Don't assume the Market Ratio equals the best buyer: Prism showed 1 : 5 with the best buyer at 1 : 4. If a patch moves the child indexes, update `ExchangeReader` and the summary at the top of that file.

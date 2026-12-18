@@ -11,9 +11,9 @@ A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 **Cur
 | **Undercut** | One step cheaper than the front seller, so nobody is ahead of you. |
 | **Before wall** | Sits just in front of the first "wall" (a seller row much bigger than the others), behind the small rows. You wait a bit, but you don't compete with the wall. |
 
-For each option it shows the number to type into **I Want**, the exact ratio, and how much competing stock is queued ahead of you.
+For each option it shows the number to type into **I Want**, the exact ratio, and how much competing stock is queued ahead of you. It also rates the order you have typed ("fills now" or "N ahead") and can list the order book, with the wall marked.
 
-- **Sell all:** the same three options for everything you own. Orders are whole numbers, so all you own may not divide well at the target ratio. For each option the plugin tries every amount from all you own down to 5% less (a setting) and picks the one that loses the least to rounding; ties go to selling more. Example: with 201 Orbs of Chance and buyers at 1 : 1.15, it suggests 199 for 173 (exactly 1 : 1.15) rather than 201 for 174 (1 : 1.155), and tells you it keeps 2. It also rates the order you have typed ("fills now" or "N ahead") and can list the order book, with the wall marked.
+- **Sell all:** the same three options for everything you own. Orders are whole numbers, so all you own may not divide well at the target ratio. For each option the plugin tries every amount from all you own down to 5% less (a setting) and picks the one that loses the least to rounding; ties go to selling more. Example: with 201 Orbs of Chance and buyers at 1 : 1.15, it suggests 199 for 173 (exactly 1 : 1.15) rather than 201 for 174 (1 : 1.155), and tells you it keeps 2.
 
 The order book is read from game memory, so you don't need to hover "Market Ratio". It's the same data as that tooltip: 5 rows per side plus the "and beyond" total.
 
