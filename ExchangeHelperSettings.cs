@@ -1,0 +1,47 @@
+// <copyright file="ExchangeHelperSettings.cs" company="None">
+// Copyright (c) None. All rights reserved.
+// </copyright>
+
+namespace ExchangeHelper
+{
+    using GameHelper.Plugin;
+
+    /// <summary>
+    ///     <see cref="ExchangeHelperCore" /> settings.
+    /// </summary>
+    public sealed class ExchangeHelperSettings : IPSettings
+    {
+        /// <summary>Show "(264)" next to "I Have": how many of the offered item you own.</summary>
+        public bool ShowOwnedCount = true;
+
+        /// <summary>Show the price suggestion panel next to the Currency Exchange window.</summary>
+        public bool ShowSuggestions = true;
+
+        /// <summary>Also list the order book rows in the panel.</summary>
+        public bool ShowBook = true;
+
+        /// <summary>A competing row is a wall when its stock is at least this many times the median row.</summary>
+        public float WallFactor = 5f;
+
+        /// <summary>...and at least this much stock.</summary>
+        public int MinWallStock = 100;
+
+        /// <summary>Panel position relative to the window's top-right corner.</summary>
+        public int PanelOffsetX = 12;
+
+        /// <summary>Panel position relative to the window's top-right corner.</summary>
+        public int PanelOffsetY = 0;
+
+        /// <summary>Owned-count label position relative to the right end of the "I Have" label.</summary>
+        public int OwnedOffsetX = -30;
+
+        /// <summary>Owned-count label position relative to the "I Have" label's vertical centre.</summary>
+        public int OwnedOffsetY = 0;
+
+        /// <summary>Calibrated offset of the order book inside the exchange window (0 = not calibrated).</summary>
+        public int BookOffset = 0;
+
+        /// <summary>Write what the plugin reads to debug_snapshot.json every 2 s (for troubleshooting).</summary>
+        public bool DebugSnapshot = false;
+    }
+}

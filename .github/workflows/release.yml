@@ -1,0 +1,63 @@
+name: Build and release
+
+# Push a tag like v1.0.0 to build and publish ExchangeHelper.zip as a GitHub release.
+# Run manually (Actions > Build and release > Run workflow) to build only; the zip is kept as a run artifact.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      gamehelper_ref:
+        description: 'Gordin/GameHelper2 branch or tag to build against'
+        default: 'main'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout GameHelper2
+        uses: actions/checkout@v4
+        with:
+          repository: Gordin/GameHelper2
+          ref: ${{ github.event.inputs.gamehelper_ref || 'main' }}
+          path: GameHelper2
+
+      - name: Checkout ExchangeHelper
+        uses: actions/checkout@v4
+        with:
+          path: GameHelper2/Plugins/ExchangeHelper
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build GameHelper2/Plugins/ExchangeHelper/ExchangeHelper.csproj -c Release
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "GameHelper2/Plugins/ExchangeHelper/bin/Release/net10.0-windows/win-x64"
+          $pkg = "package/ExchangeHelper"
+          New-Item -ItemType Directory -Force "$pkg/Localization" | Out-Null
+          Copy-Item "$out/ExchangeHelper.dll", "$out/ExchangeHelper.pdb" $pkg
+          Copy-Item "GameHelper2/Plugins/ExchangeHelper/Localization/*.json" "$pkg/Localization"
+          Copy-Item "GameHelper2/Plugins/ExchangeHelper/LICENSE" $pkg
+          Compress-Archive -Path $pkg -DestinationPath ExchangeHelper.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExchangeHelper
+          path: ExchangeHelper.zip
+
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ExchangeHelper.zip
