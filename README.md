@@ -15,6 +15,10 @@ For each option it shows the number to type into **I Want**, the exact ratio, an
 
 - **Sell all:** the same three options for everything you own.
 - **Rounding and lots:** both fields take whole numbers, so an amount may not divide well at the target ratio. For each option the plugin tries every amount from yours down to 5% less (a setting) and picks the order that gives away the least to rounding; ties go to selling more. "keeps N" says how many it holds back.
+- **Compare Exalted / Chaos / Divine:** every pair can be traded, so the same item may be worth more sold for a different base currency. Switch "I Want" between Exalted, Chaos and Divine for the item you're selling, and the panel compares the Instant and Undercut results of each, converted into the currency you're looking at, with a verdict like "Instant: Exalted is 11.7% better" (under 2% is "about the same", since converting back costs some spread).
+  - The conversion rates are learned from the base pairs' own books (Exalted/Chaos, Chaos/Divine, Exalted/Divine) whenever you open one, using the middle of the spread. A missing pair is worked out through the third currency. Rates are saved in `config/rates.json`, so they survive restarts; each shows its age and turns orange after 30 minutes.
+  - Only one book is in memory at a time, so each target's book is remembered for 10 minutes after you saw it. Worth is per item sold, scaled to the full amount (an order may keep a few items).
+  - Base currencies are matched by their English names.
 - **Thin spread:** when no whole-number order fits between the front seller and the best buyer (common with small amounts of valuable currency), Undercut and Before wall join that seller's queue at the closest ratio that doesn't fill now, and say so ("no room to undercut").
 - **Realistic lots:** the game stores each order in lowest terms (its "lot", e.g. 64 : 23), and an order seems to fill only in whole lots. An order like 201 for 200 is one indivisible lot, so it fills a little or not at all. The plugin only suggests lots no bigger than those already in the book (at least 20 per side), giving up at most 3% of the price for that. When no such lot is close enough, it shows the plain order with "odd lot, may fill only partly". The Lot column shows each suggestion's lot.
 
@@ -36,6 +40,10 @@ The order book is read from game memory, so you don't need to hover "Market Rati
 | Show price suggestions | on | The panel. Offsets move it relative to the window's top-right corner. |
 | Also suggest "sell all" orders | on | The sell-all table. |
 | May keep up to (%) | 5 | How much a suggestion may hold back when a smaller amount rounds better or fits a normal lot. 0 = always sell the full amount. |
+| Compare Exalted / Chaos / Divine | on | The comparison table. |
+| Compare: use books seen in the last (min) | 10 | How long a target's book stays in the comparison. |
+| Compare: rates are stale after (min) | 30 | Older rates are shown in orange. |
+| Compare: "about the same" below (%) | 2 | Smaller differences aren't called a winner. |
 | Also list the order book | on | Both sides of the book, with the first wall marked. |
 | Wall: times the median row | 5 | A competing row is a wall when its stock is at least this many times the median row... |
 | Wall: minimum stock | 100 | ...and at least this much. |

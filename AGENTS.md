@@ -30,6 +30,10 @@ Order book inside the window object, at the calibrated offset (`0x478` on 1.0.0c
 
 Rows are 16 bytes each, `(owner gives, owner gets)`; the last row is the `(0, 0, count)` tail. **Which vector holds the buyers depends on the item pair** (first for Alchemy -> Chaos, second for Gemcutter's Prism -> Chaos). `ExchangeReader.TryReadBookAt` picks the reading whose best buyer and best seller are closer to the Market Ratio (log scale). Don't assume the Market Ratio equals the best buyer: Prism showed 1 : 5 with the best buyer at 1 : 4. Rows are kept in lowest terms; `BookRow.HaveLot/WantLot` carry them so `Pricing.Limits` can cap suggested lots at the book's largest (the "fills only in whole lots" behaviour is inferred from user reports, not confirmed). If a patch moves the child indexes, update `ExchangeReader` and the summary at the top of that file.
 
+## Comparing targets
+
+`Compare.cs` (pure, testable): `RateStore` learns "unit per 1 item" rates from base-pair books (geometric mean of best buyer and front seller), stores both directions, derives a missing pair through the third base currency, and is saved as `config/rates.json`. `ExchangeHelperCore.Remember` records each book whose "I Want" is a base currency (`seenBooks`, keyed `have|want`, used for `CompareBookMinutes`). `Compare.Targets` runs `Pricing.Suggest` on each remembered target book and converts Instant/Undercut results into the current "I Want". Base currencies are matched by English name (`RateStore.BaseCurrencies`).
+
 ## Debugging
 
 - Turn on **Write debug_snapshot.json** in the settings. Every 2 s it writes the names, amounts, owned count, offset, both book sides and the suggestions next to the DLL.

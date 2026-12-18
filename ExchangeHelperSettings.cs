@@ -26,6 +26,18 @@ namespace ExchangeHelper
         /// <summary>Also list the order book rows in the panel.</summary>
         public bool ShowBook = true;
 
+        /// <summary>Compare selling for Exalted, Chaos and Divine, using rates learned from the books you open.</summary>
+        public bool ShowCompare = true;
+
+        /// <summary>A target's book is used in the comparison for this many minutes after you last saw it.</summary>
+        public int CompareBookMinutes = 10;
+
+        /// <summary>Rates older than this many minutes are shown as stale.</summary>
+        public int StaleRateMinutes = 30;
+
+        /// <summary>Differences below this percentage are "about the same".</summary>
+        public float SamePercent = 2f;
+
         /// <summary>A competing row is a wall when its stock is at least this many times the median row.</summary>
         public float WallFactor = 5f;
 
