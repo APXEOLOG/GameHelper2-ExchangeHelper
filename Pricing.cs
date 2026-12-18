@@ -76,8 +76,10 @@ namespace ExchangeHelper
             var wallIndex = FindWall(rows, wallFactor, minWall);
             if (wallIndex is null)
             {
-                var s = InFrontOf("Before wall", rows, rows.Count - 1, have, bestAvailable);
-                result.Add(s with { Note = s.Note.Length > 0 ? s.Note : "no wall in view" });
+                // No clear wall: go in front of the biggest row instead of to the back of the book.
+                var biggest = rows.Select((r, i) => (r.Count, i)).Max().i;
+                var s = InFrontOf("Before wall", rows, biggest, have, bestAvailable);
+                result.Add(s with { Note = s.Note.Length > 0 ? s.Note : $"no clear wall; ahead of the biggest row ({rows[biggest].Count:N0})" });
             }
             else if (wallIndex == 0)
             {
@@ -94,18 +96,20 @@ namespace ExchangeHelper
             return result;
         }
 
-        /// <summary>Index of the first wall row, or null.</summary>
+        /// <summary>
+        ///     Index of the first wall row, or null. A row is a wall when its count is at least
+        ///     <paramref name="wallFactor" /> times the median of the other rows, and at least <paramref name="minWall" />.
+        /// </summary>
         public static int? FindWall(IReadOnlyList<BookRow> rows, double wallFactor, int minWall)
         {
-            if (rows.Count == 0) return null;
-            var counts = rows.Select(r => r.Count).OrderBy(c => c).ToList();
-            var median = counts.Count % 2 == 1
-                ? counts[counts.Count / 2]
-                : (counts[(counts.Count / 2) - 1] + counts[counts.Count / 2]) / 2.0;
-            var threshold = Math.Max(minWall, wallFactor * median);
+            if (rows.Count < 2) return null;
             for (var i = 0; i < rows.Count; i++)
             {
-                if (rows[i].Count >= threshold) return i;
+                var others = rows.Where((_, j) => j != i).Select(r => (double)r.Count).OrderBy(c => c).ToList();
+                var median = others.Count % 2 == 1
+                    ? others[others.Count / 2]
+                    : (others[(others.Count / 2) - 1] + others[others.Count / 2]) / 2.0;
+                if (rows[i].Count >= minWall && rows[i].Count >= wallFactor * Math.Max(median, 1)) return i;
             }
 
             return null;
