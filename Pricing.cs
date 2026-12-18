@@ -19,6 +19,9 @@ namespace ExchangeHelper
         /// <summary>Other sellers like me, queue order (highest rate first). Last row may be the tail.</summary>
         public List<BookRow> Competing { get; init; } = new();
 
+        /// <summary>Gets or sets a value indicating whether the buyers were in the first list in memory (diagnostics).</summary>
+        public bool FirstListIsBuyers { get; set; }
+
         /// <summary>Gets or sets the game's market rate (my items per wanted item), if known.</summary>
         public double? MarketRate { get; set; }
 

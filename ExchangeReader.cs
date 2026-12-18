@@ -38,13 +38,15 @@ namespace ExchangeHelper
     ///     The order book lives in the window object: two std::vectors 0x18 apart (Available, then
     ///     Competing) of 16-byte rows (u16 give, u16 get, 4 unused bytes, i32 count, 4 unused bytes); the last
     ///     row of each is the (0, 0, count) "and beyond" tail. 0x40 after the first vector sit two u16 with the
-    ///     market rate (wanted, offered), which equals the Market Ratio text; calibration finds the offset
-    ///     where all of that holds.
+    ///     market rate. Which list holds the buyers depends on the item pair; see TryReadBookAt.
     /// </summary>
     internal sealed class ExchangeReader
     {
         private const int RowSize = 16;
         private const int CalibrationScanBytes = 0x1000;
+
+        /// <summary>The two ways of reading the lists must differ at least this much (log scale) to pick one.</summary>
+        private const double AssignmentMargin = 0.05;
         private static readonly Regex MarketNumbers = new(@"\{([\d.,]+)\}\s*:\s*<[^>]*>\{([\d.,]+)\}", RegexOptions.Compiled);
         private static readonly TimeSpan PanelSearchInterval = TimeSpan.FromSeconds(1);
         private static readonly TimeSpan CalibrationInterval = TimeSpan.FromSeconds(2);
@@ -105,8 +107,8 @@ namespace ExchangeHelper
             state.Book = this.ReadBook(this.panel, Label(At(kids, 14)), now);
             state.Owned = this.ReadOwned(kids, state.HaveName, now);
             this.Status = state.Book == null
-                ? "Currency Exchange open; order book not located yet (select an item pair)"
-                : $"Order book at window +0x{this.settings.BookOffset:X}";
+                ? "Currency Exchange open; order book not located (needs a pair with a Market Ratio)"
+                : $"Order book at window +0x{this.settings.BookOffset:X} (buyers in the {(state.Book.FirstListIsBuyers ? "first" : "second")} list)";
             return state;
         }
 
@@ -153,25 +155,25 @@ namespace ExchangeHelper
 
         private OrderBook? ReadBook(IntPtr panelAddress, string marketText, DateTime now)
         {
+            // The market ratio is needed to tell which list is which (see TryReadBookAt), so without it
+            // there is no book; it is shown whenever a pair with buyers is selected.
             var expected = ParseMarket(marketText);
-            if (this.settings.BookOffset > 0 &&
-                TryReadBookAt(panelAddress, this.settings.BookOffset, out var book) &&
-                Matches(book, expected))
+            if (expected is null) return null;
+            if (this.settings.BookOffset > 0 && TryReadBookAt(panelAddress, this.settings.BookOffset, expected.Value, out var book))
             {
                 return book;
             }
 
-            // Calibrate only against a visible market ratio, so a random match can't be confirmed.
-            if (now < this.nextCalibration || expected is null) return null;
+            if (now < this.nextCalibration) return null;
             this.nextCalibration = now + CalibrationInterval;
             var bytes = Mem.ReadArray<byte>(panelAddress, CalibrationScanBytes);
-            for (var off = 0; off + 0x30 <= bytes.Length; off += 8)
+            for (var off = 0; off + 0x48 <= bytes.Length; off += 8)
             {
                 var first = BitConverter.ToInt64(bytes, off);
                 var last = BitConverter.ToInt64(bytes, off + 8);
                 var span = last - first;
                 if (first <= 0x10000 || span <= 0 || span % RowSize != 0 || span > RowSize * 64) continue;
-                if (TryReadBookAt(panelAddress, off, out book) && Matches(book, expected))
+                if (TryReadBookAt(panelAddress, off, expected.Value, out book))
                 {
                     this.settings.BookOffset = off;
                     return book;
@@ -181,14 +183,14 @@ namespace ExchangeHelper
             return null;
         }
 
-        /// <summary>Parses the Market Ratio text ("{1} : {8.40}") as my items per wanted item.</summary>
+        /// <summary>Parses the Market Ratio text ("{1} : {8.40}", I Want : I Have) as my items per wanted item.</summary>
         private static double? ParseMarket(string text)
         {
             var m = MarketNumbers.Match(text);
             if (!m.Success) return null;
             if (!double.TryParse(m.Groups[1].Value.Replace(",", string.Empty), NumberStyles.Float, CultureInfo.InvariantCulture, out var want) ||
                 !double.TryParse(m.Groups[2].Value.Replace(",", string.Empty), NumberStyles.Float, CultureInfo.InvariantCulture, out var have) ||
-                want <= 0)
+                want <= 0 || have <= 0)
             {
                 return null;
             }
@@ -196,44 +198,74 @@ namespace ExchangeHelper
             return have / want;
         }
 
-        /// <summary>The stored market rate must equal the Market Ratio text (the game rounds it to 2 decimals).</summary>
-        private static bool Matches(OrderBook book, double? expected)
-        {
-            if (expected is null) return true;
-            return book.MarketRate is { } rate && Math.Abs(rate - expected.Value) <= Math.Max(0.006, expected.Value * 0.006);
-        }
+        /// <summary>The game prints ratios with 2 decimals.</summary>
+        private static bool Close(double a, double b) => Math.Abs(a - b) <= Math.Max(0.006, b * 0.006);
 
-        private static bool TryReadBookAt(IntPtr panelAddress, int offset, out OrderBook book)
+        /// <summary>
+        ///     Reads the book at <paramref name="offset" />. Rows are always (what the order's owner gives,
+        ///     what they get), but which of the two lists holds the buyers depends on the item pair (for
+        ///     Alchemy -> Chaos the first list, for Gemcutter's Prism -> Chaos the second). Read the wrong
+        ///     way round, every rate comes out inverted, so the right assignment is the one whose best buyer
+        ///     and best seller are closer to the Market Ratio on a log scale. (The Market Ratio is near the
+        ///     book but not always the best buyer: Prism showed 1 : 5 with the best buyer at 1 : 4.)
+        ///     The stored market rate pair (I Want, I Have) must equal the Market Ratio text, which keeps
+        ///     calibration from accepting random memory.
+        /// </summary>
+        private static bool TryReadBookAt(IntPtr panelAddress, int offset, double expected, out OrderBook book)
         {
             book = new OrderBook();
-            if (!Mem.TryRead<StdVector>(panelAddress + offset, out var available) ||
-                !Mem.TryRead<StdVector>(panelAddress + offset + 0x18, out var competing))
+            if (!Mem.TryRead<StdVector>(panelAddress + offset, out var firstVector) ||
+                !Mem.TryRead<StdVector>(panelAddress + offset + 0x18, out var secondVector) ||
+                !TryReadRawRows(firstVector, out var first) ||
+                !TryReadRawRows(secondVector, out var second) ||
+                !Mem.TryRead<uint>(panelAddress + offset + 0x40, out var packed))
             {
                 return false;
             }
 
-            if (!TryReadRows(available, availableSide: true, book.Available) ||
-                !TryReadRows(competing, availableSide: false, book.Competing))
+            var want = packed & 0xFFFF;
+            var have = packed >> 16;
+            if (want == 0 || have == 0 || !Close((double)have / want, expected)) return false;
+
+            var firstAsBuyers = Distance(first, second, expected);
+            var secondAsBuyers = Distance(second, first, expected);
+            if (firstAsBuyers is null || secondAsBuyers is null ||
+                Math.Abs(firstAsBuyers.Value - secondAsBuyers.Value) < AssignmentMargin)
             {
                 return false;
             }
 
-            if (Mem.TryRead<uint>(panelAddress + offset + 0x40, out var packed))
-            {
-                var want = packed & 0xFFFF;
-                var have = packed >> 16;
-                book.MarketRate = want > 0 && have > 0 ? (double)have / want : null;
-            }
+            var firstIsBuyers = firstAsBuyers < secondAsBuyers;
+            var buyers = firstIsBuyers ? first : second;
+            var sellers = firstIsBuyers ? second : first;
 
+            // Buyers give the wanted item and get mine; other sellers give mine and get the wanted item.
+            book.Available.AddRange(buyers.Select(r => r.Tail ? new BookRow(double.NaN, r.Count, true) : new BookRow((double)r.Get / r.Give, r.Count, false)));
+            book.Competing.AddRange(sellers.Select(r => r.Tail ? new BookRow(double.NaN, r.Count, true) : new BookRow((double)r.Give / r.Get, r.Count, false)));
+            book.MarketRate = expected;
+            book.FirstListIsBuyers = firstIsBuyers;
             return true;
         }
 
         /// <summary>
-        ///     Reads one side. Available rows are the buyer's (give = wanted item, get = my item);
-        ///     Competing rows are other sellers' (give = my item, get = wanted item).
+        ///     Mean log distance of the best buyer and best seller from the market rate, if
+        ///     <paramref name="buyers" /> were the buyers. Null when a side has no rows.
         /// </summary>
-        private static bool TryReadRows(StdVector vector, bool availableSide, List<BookRow> rows)
+        private static double? Distance(List<RawRow> buyers, List<RawRow> sellers, double market)
         {
+            var b = buyers.FirstOrDefault(r => !r.Tail);
+            var s = sellers.FirstOrDefault(r => !r.Tail);
+            if (b.Give == 0 || s.Get == 0) return null;
+            var buyerRate = (double)b.Get / b.Give;
+            var sellerRate = (double)s.Give / s.Get;
+            return (Math.Abs(Math.Log(buyerRate / market)) + Math.Abs(Math.Log(sellerRate / market))) / 2;
+        }
+
+        private readonly record struct RawRow(ushort Give, ushort Get, int Count, bool Tail);
+
+        private static bool TryReadRawRows(StdVector vector, out List<RawRow> rows)
+        {
+            rows = new List<RawRow>();
             var span = vector.Last.ToInt64() - vector.First.ToInt64();
             if (vector.First == IntPtr.Zero || span <= 0 || span % RowSize != 0 || span > RowSize * 64) return false;
             var bytes = Mem.ReadArray<byte>(vector.First, (int)span);
@@ -248,16 +280,16 @@ namespace ExchangeHelper
                 if (give == 0 && get == 0)
                 {
                     if (!isLast) return false;
-                    rows.Add(new BookRow(double.NaN, count, true));
+                    rows.Add(new RawRow(0, 0, count, true));
                     continue;
                 }
 
                 if (give == 0 || get == 0) return false;
-                rows.Add(new BookRow(availableSide ? (double)get / give : (double)give / get, count, false));
+                rows.Add(new RawRow(give, get, count, false));
             }
 
             // Every list we have seen ends with the tail row; requiring it keeps random memory out.
-            return rows.Count > 0 && rows[^1].IsTail;
+            return rows.Count > 0 && rows[^1].Tail;
         }
 
         /// <summary>Owned counts come from the (usually hidden) item picker, which keeps them after closing.</summary>
