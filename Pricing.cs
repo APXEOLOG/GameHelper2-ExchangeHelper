@@ -45,55 +45,54 @@ namespace ExchangeHelper
     public static class Pricing
     {
         /// <summary>
-        ///     Builds the three suggestions for selling <paramref name="have" /> items.
+        ///     Builds the three suggestions for selling exactly <paramref name="have" /> items.
         /// </summary>
         /// <param name="book">Order book.</param>
         /// <param name="have">How many items to sell.</param>
-        /// <param name="wallFactor">A competing row is a wall when its count is at least this times the median row.</param>
+        /// <param name="wallFactor">A competing row is a wall when its count is at least this times the median of the other rows.</param>
         /// <param name="minWall">...and at least this many.</param>
         public static List<Suggestion> Suggest(OrderBook book, int have, double wallFactor, int minWall)
         {
+            if (have <= 0) return new List<Suggestion>();
+            have = Math.Min(have, MaxAmount);
+            return Targets(book, wallFactor, minWall).Select(t => Make(book, t, have, MaxWant(have, t), string.Empty)).ToList();
+        }
+
+        /// <summary>
+        ///     "Sell all": for each option, the amount to sell (all of <paramref name="owned" />, or up to
+        ///     <paramref name="maxKeepFraction" /> less) whose whole-number order loses the least to rounding.
+        ///     Selling 200 of 201 can be better than 201 when 201 doesn't divide well at the target ratio.
+        /// </summary>
+        public static List<Suggestion> SuggestSellAll(OrderBook book, int owned, double wallFactor, int minWall, double maxKeepFraction)
+        {
+            if (owned <= 0) return new List<Suggestion>();
+            owned = Math.Min(owned, MaxAmount);
+            var minHave = Math.Max(1, owned - (int)Math.Floor(owned * Math.Clamp(maxKeepFraction, 0, 0.5)));
+            minHave = Math.Max(minHave, owned - MaxSellAllSteps);
             var result = new List<Suggestion>();
-            if (have <= 0) return result;
-            var bestAvailable = book.BestAvailable;
-            var rows = book.Competing.Where(r => !r.IsTail).ToList();
+            foreach (var t in Targets(book, wallFactor, minWall))
+            {
+                // Loss = wanted items given up to rounding, measured at the target ratio. Unsold items are kept,
+                // so they cost nothing here; ties go to selling more.
+                int bestHave = 0, bestWant = 0;
+                var bestLoss = double.MaxValue;
+                for (var h = owned; h >= minHave; h--)
+                {
+                    var w = MaxWant(h, t);
+                    if (w < 1) continue;
+                    var loss = (h / t.Rate) - w;
+                    if (loss < bestLoss - 1e-9)
+                    {
+                        bestLoss = loss;
+                        bestHave = h;
+                        bestWant = w;
+                    }
+                }
 
-            // Instant: give at least the best buyer's rate, i.e. ask for at most have / rate.
-            if (bestAvailable is { } fill)
-            {
-                var want = (int)Math.Floor(have / fill + 1e-9);
-                result.Add(want >= 1
-                    ? new Suggestion("Instant", have, want, 0, "fills now")
-                    : new Suggestion("Instant", have, 0, 0, "amount too small"));
-            }
-
-            if (rows.Count == 0)
-            {
-                return result;
-            }
-
-            // Undercut: one step cheaper than the front seller.
-            result.Add(InFrontOf("Undercut", rows, 0, have, bestAvailable));
-
-            // Before the wall: one step in front of the first big row, behind the small ones.
-            var wallIndex = FindWall(rows, wallFactor, minWall);
-            if (wallIndex is null)
-            {
-                // No clear wall: go in front of the biggest row instead of to the back of the book.
-                var biggest = rows.Select((r, i) => (r.Count, i)).Max().i;
-                var s = InFrontOf("Before wall", rows, biggest, have, bestAvailable);
-                result.Add(s with { Note = s.Note.Length > 0 ? s.Note : $"no clear wall; ahead of the biggest row ({rows[biggest].Count:N0})" });
-            }
-            else if (wallIndex == 0)
-            {
-                var s = InFrontOf("Before wall", rows, 0, have, bestAvailable);
-                result.Add(s with { Note = s.Note.Length > 0 ? s.Note : "wall is at the front" });
-            }
-            else
-            {
-                var w = rows[wallIndex.Value];
-                var s = InFrontOf("Before wall", rows, wallIndex.Value, have, bestAvailable);
-                result.Add(s with { Note = s.Note.Length > 0 ? s.Note : $"wall {w.Count:N0} at {FormatRate(w.Rate)}" });
+                var note = bestHave > 0 && bestHave < owned ? $"keeps {owned - bestHave:N0}" : string.Empty;
+                result.Add(bestHave == 0
+                    ? new Suggestion(t.Name, owned, 0, 0, "amount too small")
+                    : Make(book, t, bestHave, bestWant, note));
             }
 
             return result;
@@ -148,21 +147,63 @@ namespace ExchangeHelper
             return s.EndsWith(".00", StringComparison.Ordinal) ? s[..^3] : s;
         }
 
-        private static Suggestion InFrontOf(string name, IReadOnlyList<BookRow> rows, int index, int have, double? bestAvailable)
+        /// <summary>Largest amount the game accepts in one field (orders are stored as u16).</summary>
+        private const int MaxAmount = 65535;
+
+        /// <summary>Cap on how many amounts "sell all" tries per option.</summary>
+        private const int MaxSellAllSteps = 2000;
+
+        /// <summary>
+        ///     A target ratio. Strict targets must be beaten (more of my item per wanted item than the row
+        ///     I want to get in front of); Instant only has to reach the best buyer's ratio.
+        /// </summary>
+        private sealed record Target(string Name, double Rate, bool Strict, string Note);
+
+        private static List<Target> Targets(OrderBook book, double wallFactor, int minWall)
         {
-            // Strictly cheaper than rows[index]: want < have / rate, so the largest whole want below that.
-            var target = rows[index].Rate;
-            var want = (int)Math.Ceiling((have / target) - 1e-9) - 1;
-            if (want < 1) return new Suggestion(name, have, 0, 0, "amount too small");
-            var rate = (double)have / want;
-            if (bestAvailable is { } fill && rate >= fill - 1e-9)
+            var targets = new List<Target>();
+            if (book.BestAvailable is { } fill) targets.Add(new Target("Instant", fill, false, "fills now"));
+            var rows = book.Competing.Where(r => !r.IsTail).ToList();
+            if (rows.Count == 0) return targets;
+
+            // Undercut: one step cheaper than the front seller.
+            targets.Add(new Target("Undercut", rows[0].Rate, true, string.Empty));
+
+            // Before the wall: one step in front of the first big row, behind the small ones. Without a
+            // clear wall, in front of the biggest row instead of at the back of the book.
+            var wallIndex = FindWall(rows, wallFactor, minWall);
+            if (wallIndex is null)
             {
-                // Spread too thin: this would cross the book and fill like Instant.
-                var instant = (int)Math.Floor(have / fill + 1e-9);
-                return new Suggestion(name, have, Math.Max(instant, 1), 0, "would fill now (no spread)");
+                var biggest = rows.Select((r, i) => (r.Count, i)).Max().i;
+                targets.Add(new Target("Before wall", rows[biggest].Rate, true, $"no clear wall; ahead of the biggest row ({rows[biggest].Count:N0})"));
+            }
+            else
+            {
+                var w = rows[wallIndex.Value];
+                targets.Add(new Target("Before wall", w.Rate, true, wallIndex == 0 ? "wall is at the front" : $"wall {w.Count:N0} at {FormatRate(w.Rate)}"));
             }
 
-            return new Suggestion(name, have, want, AheadOf(rows, rate), string.Empty);
+            return targets;
+        }
+
+        /// <summary>The most I can ask for <paramref name="have" /> items and still meet the target.</summary>
+        private static int MaxWant(int have, Target t) => Math.Min(MaxAmount, t.Strict
+            ? (int)Math.Ceiling((have / t.Rate) - 1e-9) - 1
+            : (int)Math.Floor((have / t.Rate) + 1e-9));
+
+        private static Suggestion Make(OrderBook book, Target t, int have, int want, string extraNote)
+        {
+            static string Join(string a, string b) => a.Length == 0 ? b : b.Length == 0 ? a : $"{a}; {b}";
+            if (want < 1) return new Suggestion(t.Name, have, 0, 0, "amount too small");
+            var rate = (double)have / want;
+            if (t.Strict && book.BestAvailable is { } fill && rate >= fill - 1e-9)
+            {
+                // Spread too thin: this would cross the book and fill like Instant.
+                var instant = (int)Math.Floor((have / fill) + 1e-9);
+                return new Suggestion(t.Name, have, Math.Max(instant, 1), 0, Join("would fill now (no spread)", extraNote));
+            }
+
+            return new Suggestion(t.Name, have, want, t.Strict ? AheadOf(book.Competing, rate) : 0, Join(t.Note, extraNote));
         }
     }
 }

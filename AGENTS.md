@@ -28,7 +28,7 @@ Order book inside the window object, at the calibrated offset (`0x478` on 1.0.0c
 - `+0x18` std::vector of Competing rows
 - `+0x40` two `u16`: market rate (wanted, offered)
 
-Rows are 16 bytes each; the last row is the `(0, 0, count)` tail. If a patch moves the child indexes, update `ExchangeReader` and the summary at the top of that file.
+Rows are 16 bytes each, `(owner gives, owner gets)`; the last row is the `(0, 0, count)` tail. **Which vector holds the buyers depends on the item pair** (first for Alchemy -> Chaos, second for Gemcutter's Prism -> Chaos). `ExchangeReader.TryReadBookAt` picks the reading whose best buyer and best seller are closer to the Market Ratio (log scale). Don't assume the Market Ratio equals the best buyer: Prism showed 1 : 5 with the best buyer at 1 : 4. If a patch moves the child indexes, update `ExchangeReader` and the summary at the top of that file.
 
 ## Debugging
 

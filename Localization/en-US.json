@@ -12,5 +12,8 @@
   "settings.owned_y": "Owned label offset Y",
   "settings.debug_snapshot": "Write debug_snapshot.json (troubleshooting)",
   "settings.recalibrate": "Find the order book again",
-  "settings.status": "Status"
+  "settings.status": "Status",
+  "settings.show_sell_all": "Also suggest \"sell all\" orders",
+  "settings.sell_all_keep": "Sell all: may keep up to (%)",
+  "settings.sell_all_keep_tooltip": "Orders are whole numbers, so all you own may not divide well at the target ratio. \"Sell all\" may sell a few less (up to this share) when that loses less to rounding; the rest stays with you."
 }

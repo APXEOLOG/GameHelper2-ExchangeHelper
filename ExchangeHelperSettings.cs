@@ -17,6 +17,12 @@ namespace ExchangeHelper
         /// <summary>Show the price suggestion panel next to the Currency Exchange window.</summary>
         public bool ShowSuggestions = true;
 
+        /// <summary>Also suggest orders for selling everything you own.</summary>
+        public bool ShowSellAll = true;
+
+        /// <summary>"Sell all" may keep up to this share (percent) when a smaller amount rounds better.</summary>
+        public int SellAllMaxKeepPercent = 5;
+
         /// <summary>Also list the order book rows in the panel.</summary>
         public bool ShowBook = true;
 

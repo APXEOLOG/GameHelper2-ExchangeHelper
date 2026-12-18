@@ -60,6 +60,9 @@ namespace ExchangeHelper
             ImGui.Checkbox(this.PluginText.Label("settings.show_suggestions", "Show price suggestions next to the Currency Exchange", "ShowSuggestions"), ref this.Settings.ShowSuggestions);
             ImGui.Indent();
             ImGui.BeginDisabled(!this.Settings.ShowSuggestions);
+            ImGui.Checkbox(this.PluginText.Label("settings.show_sell_all", "Also suggest \"sell all\" orders", "ShowSellAll"), ref this.Settings.ShowSellAll);
+            ImGui.SliderInt(this.PluginText.Label("settings.sell_all_keep", "Sell all: may keep up to (%)", "SellAllKeep"), ref this.Settings.SellAllMaxKeepPercent, 0, 20);
+            ImGuiHelper.ToolTip(this.PluginText.T("settings.sell_all_keep_tooltip", "Orders are whole numbers, so all you own may not divide well at the target ratio. \"Sell all\" may sell a few less (up to this share) when that loses less to rounding; the rest stays with you."));
             ImGui.Checkbox(this.PluginText.Label("settings.show_book", "Also list the order book", "ShowBook"), ref this.Settings.ShowBook);
             ImGui.SliderFloat(this.PluginText.Label("settings.wall_factor", "Wall: times the median row", "WallFactor"), ref this.Settings.WallFactor, 2f, 20f, "%.1f");
             ImGuiHelper.ToolTip(this.PluginText.T("settings.wall_tooltip", "A competing row counts as a wall when its stock is at least this many times the median row and at least the minimum below. \"Before wall\" places your order just in front of the first wall."));
@@ -139,13 +142,7 @@ namespace ExchangeHelper
                 return;
             }
 
-            var amount = state.HaveAmount > 0 ? state.HaveAmount : state.Owned ?? 0;
-            ImGui.TextColored(new Vector4(1f, 0.92f, 0.55f, 1f), $"Sell {amount:N0} {state.HaveName} for {state.WantName}");
-            if (state.HaveAmount <= 0 && state.Owned is > 0)
-            {
-                ImGui.TextDisabled("(amount = all you own; type an amount into \"I Have\" to change it)");
-            }
-
+            ImGui.TextColored(new Vector4(1f, 0.92f, 0.55f, 1f), $"Sell {state.HaveName} for {state.WantName}");
             var book = state.Book;
             if (book == null)
             {
@@ -156,42 +153,27 @@ namespace ExchangeHelper
 
             ImGui.Text($"Fill now at {Pricing.FormatRate(book.BestAvailable ?? double.NaN)}   " +
                        $"Front seller at {Pricing.FormatRate(book.BestCompeting ?? double.NaN)}");
+            var minWall = Math.Max(0, this.Settings.MinWallStock);
 
-            var suggestions = Pricing.Suggest(book, amount, this.Settings.WallFactor, Math.Max(0, this.Settings.MinWallStock));
-            if (suggestions.Count > 0 && ImGui.BeginTable("##suggest", 5, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.BordersInnerV))
+            if (state.HaveAmount > 0)
             {
-                ImGui.TableSetupColumn("Option");
-                ImGui.TableSetupColumn("Ratio");
-                ImGui.TableSetupColumn("Type in I Want");
-                ImGui.TableSetupColumn("Ahead of you");
-                ImGui.TableSetupColumn("Note");
-                ImGui.TableHeadersRow();
-                foreach (var s in suggestions)
-                {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.Text(s.Name);
-                    ImGui.TableNextColumn();
-                    ImGui.Text(s.Want > 0 ? Pricing.FormatRate(s.Rate, exact: true) : "-");
-                    ImGui.TableNextColumn();
-                    if (s.Want > 0)
-                    {
-                        ImGui.TextColored(new Vector4(0.55f, 1f, 0.55f, 1f), $"{s.Want:N0}");
-                        ImGui.SameLine();
-                        ImGui.TextDisabled($"({(double)s.Want / s.Have:0.####} each)");
-                    }
-                    else
-                    {
-                        ImGui.Text("-");
-                    }
+                ImGui.Spacing();
+                ImGui.Text($"Selling {state.HaveAmount:N0} (typed in I Have):");
+                this.DrawSuggestions("##typed", Pricing.Suggest(book, state.HaveAmount, this.Settings.WallFactor, minWall), showHave: false);
+            }
 
-                    ImGui.TableNextColumn();
-                    ImGui.Text(s.Name == "Instant" ? "-" : s.Ahead.ToString("N0"));
-                    ImGui.TableNextColumn();
-                    ImGui.TextDisabled(s.Note);
-                }
-
-                ImGui.EndTable();
+            if (this.Settings.ShowSellAll && state.Owned is > 0)
+            {
+                ImGui.Spacing();
+                ImGui.Text($"Sell all ({state.Owned:N0} owned; may keep up to {this.Settings.SellAllMaxKeepPercent}% if that rounds better):");
+                this.DrawSuggestions(
+                    "##sellall",
+                    Pricing.SuggestSellAll(book, state.Owned.Value, this.Settings.WallFactor, minWall, this.Settings.SellAllMaxKeepPercent / 100.0),
+                    showHave: true);
+            }
+            else if (state.HaveAmount <= 0)
+            {
+                ImGui.TextDisabled("Type an amount into \"I Have\" to get suggestions.");
             }
 
             if (state.HaveAmount > 0 && state.WantAmount > 0)
@@ -223,6 +205,56 @@ namespace ExchangeHelper
             ImGui.End();
         }
 
+        private void DrawSuggestions(string id, List<Suggestion> suggestions, bool showHave)
+        {
+            if (suggestions.Count == 0 || !ImGui.BeginTable(id, showHave ? 6 : 5, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.BordersInnerV))
+            {
+                return;
+            }
+
+            var green = new Vector4(0.55f, 1f, 0.55f, 1f);
+            ImGui.TableSetupColumn("Option");
+            if (showHave) ImGui.TableSetupColumn("Type in I Have");
+            ImGui.TableSetupColumn("Type in I Want");
+            ImGui.TableSetupColumn("Ratio");
+            ImGui.TableSetupColumn("Ahead of you");
+            ImGui.TableSetupColumn("Note");
+            ImGui.TableHeadersRow();
+            foreach (var s in suggestions)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.Text(s.Name);
+                if (showHave)
+                {
+                    ImGui.TableNextColumn();
+                    if (s.Want > 0) ImGui.TextColored(green, s.Have.ToString("N0"));
+                    else ImGui.Text("-");
+                }
+
+                ImGui.TableNextColumn();
+                if (s.Want > 0)
+                {
+                    ImGui.TextColored(green, $"{s.Want:N0}");
+                    ImGui.SameLine();
+                    ImGui.TextDisabled($"({(double)s.Want / s.Have:0.####} each)");
+                }
+                else
+                {
+                    ImGui.Text("-");
+                }
+
+                ImGui.TableNextColumn();
+                ImGui.Text(s.Want > 0 ? Pricing.FormatRate(s.Rate, exact: true) : "-");
+                ImGui.TableNextColumn();
+                ImGui.Text(s.Name == "Instant" ? "-" : s.Ahead.ToString("N0"));
+                ImGui.TableNextColumn();
+                ImGui.TextDisabled(s.Note);
+            }
+
+            ImGui.EndTable();
+        }
+
         private void BookCell(List<BookRow> side, int i, bool isWall)
         {
             ImGui.TableNextColumn();
@@ -249,6 +281,7 @@ namespace ExchangeHelper
                 available = state.Book?.Available,
                 competing = state.Book?.Competing,
                 suggestions = state.Book == null ? null : Pricing.Suggest(state.Book, amount, this.Settings.WallFactor, this.Settings.MinWallStock),
+                sellAll = state.Book == null || state.Owned is not > 0 ? null : Pricing.SuggestSellAll(state.Book, state.Owned.Value, this.Settings.WallFactor, this.Settings.MinWallStock, this.Settings.SellAllMaxKeepPercent / 100.0),
                 status = this.reader?.Status,
             };
             File.WriteAllText(Path.Join(this.DllDirectory, "debug_snapshot.json"), JsonConvert.SerializeObject(snapshot, Formatting.Indented));
