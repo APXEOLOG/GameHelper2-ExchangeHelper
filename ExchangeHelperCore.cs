@@ -192,6 +192,7 @@ namespace ExchangeHelper
             }
 
             ImGui.TextColored(new Vector4(1f, 0.92f, 0.55f, 1f), $"Sell {state.HaveName} for {state.WantName}");
+            this.DrawBaseRates();
             var book = state.Book;
             if (book == null)
             {
@@ -251,6 +252,38 @@ namespace ExchangeHelper
             }
 
             ImGui.End();
+        }
+
+        /// <summary>
+        ///     Top right of the panel: "1 Chaos = 16.75 Ex   1 Divine = 22.5 Chaos", from the learned rates
+        ///     ("n/a" until seen; "~" when worked out through the third currency; orange when stale).
+        /// </summary>
+        private void DrawBaseRates()
+        {
+            var now = DateTime.UtcNow;
+            var stale = TimeSpan.FromMinutes(Math.Max(1, this.Settings.StaleRateMinutes));
+            var parts = new[]
+            {
+                (Label: "1 Chaos = ", Unit: " Ex", Quote: this.rates.Price("Exalted Orb", "Chaos Orb")),
+                (Label: "1 Divine = ", Unit: " Chaos", Quote: this.rates.Price("Chaos Orb", "Divine Orb")),
+            }.Select(p => (Text: p.Label + (p.Quote == null ? "n/a" : $"{(p.Quote.Derived ? "~" : string.Empty)}{Num(p.Quote.Rate)}{p.Unit}"), p.Quote)).ToList();
+
+            const float gap = 16f;
+            var width = parts.Sum(p => ImGui.CalcTextSize(p.Text).X) + gap;
+            ImGui.SameLine(0, 30);
+            var right = ImGui.GetWindowWidth() - ImGui.GetStyle().WindowPadding.X - width;
+            if (right > ImGui.GetCursorPosX()) ImGui.SetCursorPosX(right);
+            for (var i = 0; i < parts.Count; i++)
+            {
+                if (i > 0) ImGui.SameLine(0, gap);
+                var q = parts[i].Quote;
+                var color = q == null ? new Vector4(0.6f, 0.6f, 0.6f, 1f)
+                    : now - q.Time > stale ? new Vector4(1f, 0.6f, 0.4f, 1f)
+                    : new Vector4(0.75f, 0.85f, 1f, 1f);
+                ImGui.PushStyleColor(ImGuiCol.Text, color);
+                ImGui.TextUnformatted(parts[i].Text);
+                ImGui.PopStyleColor();
+            }
         }
 
         private void DrawCompare(ExchangeState state)
