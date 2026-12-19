@@ -47,6 +47,21 @@ namespace ExchangeHelper
         /// <summary>Panel position relative to the window's top-right corner.</summary>
         public int PanelOffsetY = 0;
 
+        /// <summary>Show the sell list: what to sell next, with the fields to fill highlighted.</summary>
+        public bool ShowSellList = true;
+
+        /// <summary>Only list items whose total is worth at least this many Exalted Orbs.</summary>
+        public float SellMinExalted = 5f;
+
+        /// <summary>Order the sell list suggests: "Instant", "Undercut" or "Before wall" (names from <see cref="Pricing" />).</summary>
+        public string SellOrderType = "Undercut";
+
+        /// <summary>Base currency the sell list sells for; empty = chosen per item.</summary>
+        public string SellFor = string.Empty;
+
+        /// <summary>Warn when an order pays this much (percent) less than the downloaded price.</summary>
+        public int SellWarnPercent = 25;
+
         /// <summary>Owned-count label position relative to the right end of the "I Have" label.</summary>
         public int OwnedOffsetX = -30;
 

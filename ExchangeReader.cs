@@ -28,13 +28,32 @@ namespace ExchangeHelper
         public Vector2 HaveLabelPos;
         public Vector2 HaveLabelSize;
         public bool HaveLabelRect;
+
+        /// <summary>Owned count per item, from the item picker (all 0 until it was opened once this game session).</summary>
+        public IReadOnlyDictionary<string, int> OwnedItems = new Dictionary<string, int>();
+
+        /// <summary>First number of the "3/10" text; -1 when it can't be read.</summary>
+        public int Orders = -1;
+
+        // Elements to highlight (zero when missing).
+        public IntPtr WantSelector;
+        public IntPtr HaveSelector;
+        public IntPtr WantField;
+        public IntPtr HaveField;
+        public IntPtr PlaceButton;
+
+        /// <summary>The item picker's search box, set only while the picker is open.</summary>
+        public IntPtr PickerSearch;
+
+        /// <summary>The open picker chooses the wanted item (its title equals the "I Want" label).</summary>
+        public bool PickerForWant;
     }
 
     /// <summary>
     ///     Read-only access to the Currency Exchange window. Child indexes are from PoE2 1.0 (Dec 2026):
     ///     [6] "I Want" label, [7][0] wanted item name, [5] wanted amount, [9] "I Have" label,
     ///     [10][0] offered item name, [8] offered amount, [12] order ratio, [14] Market Ratio text,
-    ///     [21] item picker. The window itself moves between top-level indexes, so it is found by shape.
+    ///     [16] Place Order button, [18] order count ("3/10"), [21] item picker ([3] title, same text as the side's label; [4] search box). The window itself moves between top-level indexes, so it is found by shape.
     ///     The order book lives in the window object: two std::vectors 0x18 apart (Available, then
     ///     Competing) of 16-byte rows (u16 give, u16 get, 4 unused bytes, i32 count, 4 unused bytes); the last
     ///     row of each is the (0, 0, count) "and beyond" tail. 0x40 after the first vector sit two u16 with the
@@ -54,14 +73,25 @@ namespace ExchangeHelper
         private static readonly TimeSpan PanelSearchInterval = TimeSpan.FromSeconds(1);
         private static readonly TimeSpan CalibrationInterval = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan OwnedRefreshInterval = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan OwnedRefreshWhileOpen = TimeSpan.FromSeconds(1);
 
         private readonly ExchangeHelperSettings settings;
         private IntPtr panel;
         private DateTime nextPanelSearch = DateTime.MinValue;
         private DateTime nextCalibration = DateTime.MinValue;
         private DateTime nextOwnedRefresh = DateTime.MinValue;
+        private static readonly TimeSpan PickerRefreshInterval = TimeSpan.FromMilliseconds(250);
+
+        /// <summary>The picker rows aren't scroll-corrected, so a row is only pointed at when the search leaves few of them.</summary>
+        private const int MaxFilteredRows = 12;
+
+        private readonly List<(string Name, IntPtr Row, IntPtr Count)> pickerRows = new();
         private Dictionary<string, int> owned = new(StringComparer.OrdinalIgnoreCase);
-        private string ownedForHaveName = string.Empty;
+        private DateTime nextPickerRefresh = DateTime.MinValue;
+        private string pickerRowFor = string.Empty;
+        private IntPtr pickerRow;
+        private IntPtr pickerList;
+        private (bool Open, bool ForWant) pickerMode;
 
         public ExchangeReader(ExchangeHelperSettings settings)
         {
@@ -74,8 +104,9 @@ namespace ExchangeHelper
         public void Reset()
         {
             this.panel = IntPtr.Zero;
-            this.owned.Clear();
-            this.ownedForHaveName = string.Empty;
+            this.owned = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            this.pickerRows.Clear();
+            this.nextPickerRefresh = DateTime.MinValue;
             this.nextPanelSearch = this.nextCalibration = this.nextOwnedRefresh = DateTime.MinValue;
         }
 
@@ -86,6 +117,8 @@ namespace ExchangeHelper
             if (!this.IsPanel(this.panel))
             {
                 this.panel = IntPtr.Zero;
+                this.pickerRows.Clear();
+                this.nextOwnedRefresh = DateTime.MinValue;
                 if (now < this.nextPanelSearch) return null;
                 this.nextPanelSearch = now + PanelSearchInterval;
                 this.panel = this.FindPanel();
@@ -108,7 +141,25 @@ namespace ExchangeHelper
             PluginUiElementReflection.TryGetAbsoluteRect(this.panel, out state.PanelPos, out state.PanelSize);
             state.HaveLabelRect = PluginUiElementReflection.TryGetAbsoluteRect(At(kids, 9), out state.HaveLabelPos, out state.HaveLabelSize);
             state.Book = this.ReadBook(this.panel, Label(At(kids, 14)), now);
-            state.Owned = this.ReadOwned(kids, state.HaveName, now);
+            var picker = At(kids, 21);
+            var pickerOpen = IsVisible(picker);
+            state.PickerForWant = IsForWant(kids);
+            if (this.pickerMode != (pickerOpen, state.PickerForWant))
+            {
+                this.pickerMode = (pickerOpen, state.PickerForWant);
+                this.nextOwnedRefresh = DateTime.MinValue;
+            }
+
+            this.RefreshOwned(kids, pickerOpen, now);
+            state.OwnedItems = this.owned;
+            state.Owned = this.owned.TryGetValue(state.HaveName, out var count) ? count : null;
+            state.Orders = ParseOrders(Label(At(kids, 18)));
+            state.WantSelector = At(kids, 7);
+            state.HaveSelector = At(kids, 10);
+            state.WantField = At(kids, 5);
+            state.HaveField = At(kids, 8);
+            state.PlaceButton = At(kids, 16);
+            state.PickerSearch = pickerOpen ? Child(kids, 21, 4) : IntPtr.Zero;
             this.Status = state.Book == null
                 ? "Currency Exchange open; order book not located (needs a pair with a Market Ratio)"
                 : $"Order book at window +0x{this.settings.BookOffset:X} (buyers in the {(state.Book.FirstListIsBuyers ? "first" : "second")} list)";
@@ -298,43 +349,91 @@ namespace ExchangeHelper
             return rows.Count > 0 && (rows[^1].Tail || rows.Count < VisibleRows);
         }
 
-        /// <summary>Owned counts come from the (usually hidden) item picker, which keeps them after closing.</summary>
-        private int? ReadOwned(IntPtr[] panelKids, string haveName, DateTime now)
+        /// <summary>"3/10" -> 3; -1 for "0/0", which is shown until the orders load.</summary>
+        private static int ParseOrders(string text)
         {
-            if (haveName.Length == 0) return null;
-            if (now >= this.nextOwnedRefresh || (!this.owned.ContainsKey(haveName) && haveName != this.ownedForHaveName))
+            var slash = text.IndexOf('/');
+            return slash > 0 && text[(slash + 1)..].Trim() != "0" && int.TryParse(text[..slash].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1;
+        }
+
+        /// <summary>
+        ///     The picker row of <paramref name="name" />, once the search has narrowed the list enough for its
+        ///     position to be reliable; zero otherwise. Call only while the picker is open.
+        /// </summary>
+        public IntPtr FindPickerRow(string name, DateTime now)
+        {
+            if (now < this.nextPickerRefresh && name == this.pickerRowFor) return this.pickerRow;
+            this.nextPickerRefresh = now + PickerRefreshInterval;
+            this.pickerRowFor = name;
+            this.pickerRow = IntPtr.Zero;
+            var visible = 0;
+            foreach (var (rowName, row, _) in this.pickerRows)
             {
-                this.nextOwnedRefresh = now + OwnedRefreshInterval;
-                this.ownedForHaveName = haveName;
-                var fresh = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                foreach (var kid in panelKids)
-                {
-                    var list = Child(Children(kid), 6, 1);
-                    if (list == IntPtr.Zero) continue;
-                    foreach (var category in Children(list))
-                    {
-                        foreach (var group in Children(category))
-                        {
-                            var rows = Children(group);
-                            for (var r = 1; r < rows.Length; r++)
-                            {
-                                var cells = Children(rows[r]);
-                                if (cells.Length < 2) continue;
-                                var name = FirstLine(Label(cells[0]));
-                                if (name.Length == 0) continue;
-                                var amount = ParseInt(Label(At(Children(cells[1]), 0)));
-                                if (!fresh.TryGetValue(name, out var existing) || amount > existing) fresh[name] = amount;
-                            }
-                        }
-                    }
-
-                    if (fresh.Count > 0) break;
-                }
-
-                if (fresh.Count > 0) this.owned = fresh;
+                if (!IsVisible(row)) continue;
+                if (++visible > MaxFilteredRows) return this.pickerRow = IntPtr.Zero;
+                if (rowName.Equals(name, StringComparison.OrdinalIgnoreCase)) this.pickerRow = row;
             }
 
-            return this.owned.TryGetValue(haveName, out var count) ? count : null;
+            return this.pickerRow;
+        }
+
+        /// <summary>
+        ///     Owned counts come from the (usually hidden) item picker, which keeps them after closing. Both sides
+        ///     share it, and opening it for "I Want" blanks every count, so the last counts seen for "I Have" are
+        ///     kept until it shows counts again. The rows are only searched again when the game replaces the list.
+        /// </summary>
+        private void RefreshOwned(IntPtr[] panelKids, bool pickerOpen, DateTime now)
+        {
+            if (now < this.nextOwnedRefresh) return;
+            this.nextOwnedRefresh = now + (pickerOpen ? OwnedRefreshWhileOpen : OwnedRefreshInterval);
+
+            // Picker [21] -> scroll view [6] -> list -> category -> group -> rows (the first is a heading).
+            // The list's index in the scroll view changes between 1 and 2, so take the child with the most children.
+            var list = Children(Child(panelKids, 21, 6)).DefaultIfEmpty().MaxBy(c => Children(c).Length);
+            if (this.pickerRows.Count == 0 || list != this.pickerList)
+            {
+                this.pickerList = list;
+                this.FindPickerRows(list);
+            }
+
+            if (IsForWant(panelKids)) return;
+            var anyCount = false;
+            var fresh = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, _, count) in this.pickerRows)
+            {
+                var text = Label(count);
+                anyCount |= text.Length > 0;
+                var amount = ParseInt(text);
+                if (!fresh.TryGetValue(name, out var existing) || amount > existing) fresh[name] = amount;
+            }
+
+            // Checked again because the game may have switched sides while the counts were being read.
+            if (anyCount && !IsForWant(panelKids)) this.owned = fresh;
+        }
+
+        /// <summary>Whether the picker was last opened for "I Want". Compares texts, so it works in any game language.</summary>
+        private static bool IsForWant(IntPtr[] panelKids)
+        {
+            var title = Label(Child(panelKids, 21, 3)).Trim();
+            return title.Length > 0 && title == Label(At(panelKids, 6)).Trim();
+        }
+
+        private void FindPickerRows(IntPtr list)
+        {
+            this.pickerRows.Clear();
+            foreach (var category in Children(list))
+            {
+                foreach (var group in Children(category))
+                {
+                    foreach (var row in Children(group).Skip(1))
+                    {
+                        var cells = Children(row);
+                        if (cells.Length < 2) continue;
+                        var name = FirstLine(Label(cells[0]));
+                        if (name.Length > 0) this.pickerRows.Add((name, row, At(Children(cells[1]), 0)));
+                    }
+                }
+            }
         }
     }
 }

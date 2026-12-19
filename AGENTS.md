@@ -9,11 +9,15 @@ A GameHelper2 plugin. This repo is cloned into `GameHelper2/Plugins/ExchangeHelp
 | `ExchangeHelperCore.cs` | The plugin: settings UI, the owned-count label, the suggestions panel, debug snapshot, error pause. |
 | `ExchangeReader.cs` | All game reads: finds the exchange window, reads its fields, calibrates and reads the order book, reads owned counts from the item picker. |
 | `Pricing.cs` | Pure pricing rules (no game access). Test it on its own. |
+| `ExchangeHelperCore.Sell.cs` | The sell list window and the frames around game fields. |
+| `ExchangeHelperCore.Windows.cs` | The buttons next to the exchange and which windows are open (in memory, reset every time the exchange opens). |
+| `SellList.cs` | Pure sell list rules: what to list, the next step, spotting a placed order. Test it on its own. |
+| `PriceCache.cs` | Reads item values from LootValue's `price_cache.json` (sorting, filtering and the low price warning only). |
 | `Mem.cs` | Read-only memory access through GameHelper's internal SafeMemoryHandle (reflection). Never writes. |
 
 ## Rules
 
-- **Display only.** Never click, type, move the mouse or send input to the game.
+- **Display only.** Never click, type, move the mouse or send input to the game.  The sell list may copy an item name to the clipboard, only when its button is clicked.
 - **Rates** are always "my items per 1 wanted item". A higher rate is a cheaper offer.
   - Available rows: the buyer's order, `give` = wanted item, `get` = my item, so `rate = get / give`.
   - Competing rows: another seller's order, `give` = my item, `get` = wanted item, so `rate = give / get`.
@@ -21,7 +25,7 @@ A GameHelper2 plugin. This repo is cloned into `GameHelper2/Plugins/ExchangeHelp
 
 ## Game layout (PoE2 1.0.0c, Dec 2026)
 
-Exchange window children: `[6]` "I Want" label, `[7][0]` wanted item, `[5]` wanted amount, `[9]` "I Have" label, `[10][0]` offered item, `[8]` offered amount, `[12]` order ratio, `[14]` Market Ratio text (`{1} : {8.40}` markup), `[21]` item picker (rows `[6][1][category][group][row]`, row `[0]` name, `[1][0]` count).
+Exchange window children: `[6]` "I Want" label, `[7][0]` wanted item, `[5]` wanted amount, `[9]` "I Have" label, `[10][0]` offered item, `[8]` offered amount, `[12]` order ratio, `[14]` Market Ratio text (`{1} : {8.40}` markup), `[16]` Place Order button, `[18]` order count ("0/10"; "0/0" until loaded), `[21]` item picker (`[3]` title, same text as the side's label; `[4]` search box; rows `[6][list][category][group][row]`, row `[0]` name, `[1][0]` count; the list is child 1 or 2 and changes within a session, so the reader takes the child with the most children). Counts are empty until the picker has been opened for "I Have", and opening it for "I Want" blanks them all again, so the reader keeps the last counts it saw for "I Have".
 
 Order book inside the window object, at the calibrated offset (`0x478` on 1.0.0c):
 - `+0x00` std::vector: first list (buyers or sellers, depending on the item pair)

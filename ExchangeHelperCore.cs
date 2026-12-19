@@ -15,7 +15,7 @@ namespace ExchangeHelper
     ///     (instant, undercut, in front of the first wall) from the live order book. Display only:
     ///     it never clicks, types or sends anything to the game.
     /// </summary>
-    public sealed class ExchangeHelperCore : PCore<ExchangeHelperSettings>
+    public sealed partial class ExchangeHelperCore : PCore<ExchangeHelperSettings>
     {
         private static readonly TimeSpan ErrorPause = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan SnapshotInterval = TimeSpan.FromSeconds(2);
@@ -43,6 +43,7 @@ namespace ExchangeHelper
             }
 
             this.reader = new ExchangeReader(this.Settings);
+            this.prices = new PriceCache(Path.Join(this.DllDirectory, "..", "LootValue", "price_cache.json"));
             try
             {
                 if (File.Exists(this.RatesPathname))
@@ -100,7 +101,7 @@ namespace ExchangeHelper
         {
             ImGui.TextWrapped(this.PluginText.T("plugin.description", string.Empty));
             ImGui.Checkbox(this.PluginText.Label("settings.show_owned", "Show owned count next to \"I Have\"", "ShowOwned"), ref this.Settings.ShowOwnedCount);
-            ImGui.Checkbox(this.PluginText.Label("settings.show_suggestions", "Show price suggestions next to the Currency Exchange", "ShowSuggestions"), ref this.Settings.ShowSuggestions);
+            ImGui.Checkbox(this.PluginText.Label("settings.show_suggestions", "Offer price suggestions (button next to the Currency Exchange)", "ShowSuggestions"), ref this.Settings.ShowSuggestions);
             ImGui.Indent();
             ImGui.BeginDisabled(!this.Settings.ShowSuggestions);
             ImGui.Checkbox(this.PluginText.Label("settings.show_sell_all", "Also suggest \"sell all\" orders", "ShowSellAll"), ref this.Settings.ShowSellAll);
@@ -118,6 +119,7 @@ namespace ExchangeHelper
             ImGui.InputInt(this.PluginText.Label("settings.panel_y", "Panel offset Y", "PanelY"), ref this.Settings.PanelOffsetY);
             ImGui.EndDisabled();
             ImGui.Unindent();
+            this.DrawSellSettings();
             ImGui.InputInt(this.PluginText.Label("settings.owned_x", "Owned label offset X", "OwnedX"), ref this.Settings.OwnedOffsetX);
             ImGui.InputInt(this.PluginText.Label("settings.owned_y", "Owned label offset Y", "OwnedY"), ref this.Settings.OwnedOffsetY);
             ImGui.Checkbox(this.PluginText.Label("settings.debug_snapshot", "Write debug_snapshot.json (troubleshooting)", "DebugSnapshot"), ref this.Settings.DebugSnapshot);
@@ -140,9 +142,10 @@ namespace ExchangeHelper
             {
                 var state = this.reader.Read();
                 if (state == null) return;
+                this.MinimizeOnOpen(now);
                 this.Remember(state, now);
                 if (this.Settings.ShowOwnedCount) this.DrawOwned(state);
-                if (this.Settings.ShowSuggestions) this.DrawPanel(state);
+                this.DrawColumn(state, now);
                 if (this.Settings.DebugSnapshot && now >= this.nextSnapshot)
                 {
                     this.nextSnapshot = now + SnapshotInterval;
@@ -176,16 +179,22 @@ namespace ExchangeHelper
 
         private void DrawPanel(ExchangeState state)
         {
-            if (state.HaveName.Length == 0 || state.WantName.Length == 0) return;
-            ImGui.SetNextWindowPos(new Vector2(
-                state.PanelPos.X + state.PanelSize.X + this.Settings.PanelOffsetX,
-                state.PanelPos.Y + this.Settings.PanelOffsetY));
+            ImGui.SetNextWindowPos(this.columnPos);
             ImGui.SetNextWindowBgAlpha(0.88f);
-            const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize |
+            const ImGuiWindowFlags flags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize |
                                            ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing |
-                                           ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoInputs;
-            if (!ImGui.Begin("##ExchangeHelperPanel", flags))
+                                           ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove;
+            var visible = ImGui.Begin(this.PluginText.Title("prices.title", "Prices", "ExchangeHelperPanel"), ref this.pricesOpen, flags);
+            this.EndColumnSlot();
+            if (!visible)
             {
+                ImGui.End();
+                return;
+            }
+
+            if (state.HaveName.Length == 0 || state.WantName.Length == 0)
+            {
+                ImGui.TextDisabled("Choose both items first.");
                 ImGui.End();
                 return;
             }
@@ -375,6 +384,9 @@ namespace ExchangeHelper
                     amount,
                     this.seenBooks.Where(kv => kv.Key.StartsWith(state.HaveName + "|", StringComparison.Ordinal)).ToDictionary(kv => kv.Key[(state.HaveName.Length + 1)..], kv => kv.Value),
                     this.rates),
+                state.Orders,
+                ownedItems = state.OwnedItems.Where(kv => kv.Value > 0).ToDictionary(kv => kv.Key, kv => kv.Value),
+                sellItem = this.sell.Current,
                 status = this.reader?.Status,
             };
             File.WriteAllText(Path.Join(this.DllDirectory, "debug_snapshot.json"), JsonConvert.SerializeObject(snapshot, Formatting.Indented));

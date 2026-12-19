@@ -2,6 +2,8 @@
 
 A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 **Currency Exchange**. It reads the live order book and helps you price sell orders.
 
+When the exchange opens, you see two small buttons in a column next to it: **Prices** and **Sell list**. Click one to open its window in the button's place and turn on what it does; whatever is below moves down. Closing the window (X) brings the button back, and everything starts as buttons again the next time you open the exchange.
+
 - **Owned count:** shows how many of the "I Have" item you own, e.g. `(264)`, next to the "I Have" label.
 - **Price suggestions:** a panel next to the exchange window with three orders for the amount you typed into "I Have":
 
@@ -26,6 +28,23 @@ The panel is one small table: a row per option, a column for the amount you type
 
 The order book is read from game memory, so you don't need to hover "Market Ratio". It's the same data as that tooltip: 5 rows per side plus the "and beyond" total.
 
+## Sell list
+
+The second window guides you through selling what you own, one item at a time. You do every click and key press.
+
+1. Open the Currency Exchange, click the **Sell list** button, then click **I Have** once, so the game loads your item counts.
+2. The list shows what you own, most valuable first. Items worth less than the minimum (default 5 Exalted for the whole stack) are left out.
+3. Follow the yellow frames: choose the item, choose the currency, type the two numbers. **Copy name** puts the item's name on the clipboard for the picker's search box.
+4. A field turns green when its number matches. When both match, **Place Order** is framed too. Check the numbers and click it.
+5. The list moves to the next item when it sees the new order. If it doesn't, click **Mark as listed**.
+
+- **Order type:** Instant, Undercut (default) or Before wall, with the same numbers as the suggestions panel for everything you own.
+- **Currency:** "Auto" picks Divine or Chaos when the stack is worth at least 20 of it, otherwise Exalted, so rounding stays small. You can also choose one, or just pick another one in the game.
+- **Live numbers:** the two numbers always follow the order book. If the price changes after you typed them, the fields turn yellow again with the new numbers.
+- **Low price warning:** orange text when the order pays 25% (a setting) less than the usual price, for example because the book is nearly empty.
+- Click any item to jump to it, **Skip** to pass, **Start over** to clear the marks. Marks are kept in memory only.
+- Values come from the bundled **LootValue** plugin's downloaded prices, so keep it enabled. Names are matched in English. Items without a price are counted below the list.
+
 **Display only.** The plugin never clicks, types or sends anything to the game.
 
 ## Install
@@ -48,7 +67,7 @@ Needs GameHelper2 **3.0.9 or later**.
 | Setting | Default | Meaning |
 |---|---|---|
 | Show owned count | on | The `(264)` label. Offsets move it. |
-| Show price suggestions | on | The panel. Offsets move it relative to the window's top-right corner. |
+| Offer price suggestions | on | The **Prices** button and its panel. Offsets move both relative to the window's top-right corner. |
 | Also suggest "sell all" orders | on | The "Sell all" column. |
 | May keep up to (%) | 5 | How much a suggestion may hold back when a smaller amount rounds better or fits a normal lot. 0 = always sell the full amount. |
 | Compare Exalted / Chaos / Divine | on | The "which currency is best" line. |
@@ -57,6 +76,8 @@ Needs GameHelper2 **3.0.9 or later**.
 | Compare: "about the same" below (%) | 2 | Smaller differences aren't called a winner. |
 | Wall: times the median row | 5 | A competing row is a wall when its stock is at least this many times the median row... |
 | Wall: minimum stock | 100 | ...and at least this much. |
+| Offer the sell list | on | The **Sell list** button, its window and its frames. |
+| Warn when an order pays less than the usual price by (%) | 25 | The low price warning. |
 | Find the order book again | | Forgets the calibrated offset (see below). |
 | Write debug_snapshot.json | off | Writes what the plugin reads to `Plugins\ExchangeHelper\debug_snapshot.json` every 2 s. |
 
@@ -65,7 +86,7 @@ Needs GameHelper2 **3.0.9 or later**.
 - **The window** is found by shape, not by text, so the game language doesn't matter and it survives the window moving in the UI tree.
 - **The order book** is two lists in the exchange window object. Each has 16-byte rows (`u16 give, u16 get, 4 unused bytes, i32 count, 4 unused bytes`, from the order owner's side) ending in a `(0, 0, count)` tail row, followed by the market rate as two `u16`. Which list holds the buyers depends on the item pair; read the wrong way round, every rate comes out inverted, so the plugin picks the reading that sits closer to the Market Ratio.
 - **Self-calibration:** its offset inside the window (`0x478` on PoE2 1.0.0c after the Dec 16 patch) is not hard-coded. The plugin scans the window's memory for those two lists and accepts a position only when the stored market rate equals the Market Ratio shown on screen and the buyers/sellers reading is clear-cut. The offset is saved in the settings and checked again every frame; if a patch moves it, the plugin finds it again by itself.
-- **Owned counts** come from the exchange's item picker, which keeps its counts while closed.
+- **Owned counts** come from the exchange's item picker, which keeps its counts while closed. The game clears them when you open "I Want", so the plugin remembers the last ones; they update when you open "I Have" again.
 
 **Not yet confirmed:** which item the "count" of a row is measured in. The suggestions don't depend on it; only the "ahead of you" numbers do.
 
