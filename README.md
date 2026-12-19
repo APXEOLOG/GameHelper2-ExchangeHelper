@@ -30,9 +30,18 @@ The order book is read from game memory, so you don't need to hover "Market Rati
 
 ## Install
 
+Needs GameHelper2 **3.0.9 or later**.
+
+### From GameHelper (updates from there too)
+
+1. Open **Settings → Plugins → Add from GitHub** and enter `https://github.com/APXEOLOG/GameHelper2-ExchangeHelper`.
+2. Confirm the installation, then enable **ExchangeHelper** in the plugin list.
+
+### By hand
+
 1. Download `ExchangeHelper.zip` from the [latest release](../../releases/latest).
-2. Extract it into GameHelper's `Plugins` folder, so you get `Plugins\ExchangeHelper\ExchangeHelper.dll`.
-3. Start GameHelper and enable **ExchangeHelper** in the settings.
+2. Extract it into a new folder `Plugins\ExchangeHelper` inside GameHelper, so you get `Plugins\ExchangeHelper\ExchangeHelper.dll`. The files are at the top level of the zip.
+3. Restart GameHelper and enable **ExchangeHelper**.
 
 ## Settings
 
@@ -69,6 +78,10 @@ dotnet build Plugins/ExchangeHelper/ExchangeHelper.csproj -c Release
 ```
 
 The build copies the plugin into GameHelper's output folder.
+
+## Releasing (maintainers)
+
+Raise `<Version>` in `ExchangeHelper.csproj`, commit, and push a matching tag (`v1.2.3`). The GitHub workflow builds against the GameHelper2 version pinned in `release.yml`, checks that the tag matches, and attaches `ExchangeHelper.zip` and `plugin.json` to the release (GameHelper's updater needs both). That GameHelper2 version also becomes the minimum version in `plugin.json`. Running the workflow manually builds without releasing.
 
 ## License
 

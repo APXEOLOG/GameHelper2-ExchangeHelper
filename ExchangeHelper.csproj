@@ -7,20 +7,19 @@
     <Nullable>enable</Nullable>
     <PlatformTarget>x64</PlatformTarget>
     <NoWarn>1701;1702;1591</NoWarn>
+    <!-- Release version: the git tag must be v$(Version). -->
+    <Version>1.1.1</Version>
+    <!-- Opts into GameHelper2's packaging (Plugins/Directory.Build.targets, v3.0.9+): generates
+         plugin.json and the zip, and stages the plugin into GameHelper's output. -->
+    <PluginRepository>https://github.com/APXEOLOG/GameHelper2-ExchangeHelper</PluginRepository>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\GameHelper\GameHelper.csproj">
-      <Private>false</Private>
-      <CopyLocalSatelliteAssemblies>false</CopyLocalSatelliteAssemblies>
-    </ProjectReference>
+    <ProjectReference Include="..\..\GameHelper\GameHelper.csproj" Private="false" />
   </ItemGroup>
 
-  <!-- This repo is cloned into GameHelper2/Plugins/ExchangeHelper; stage the plugin into GameHelper's output. -->
-  <Target Name="CopyFiles" AfterTargets="Build">
-    <Copy SourceFiles="$(OutDir)$(TargetName)$(TargetExt);$(OutDir)$(TargetName).pdb"
-          DestinationFolder="..\..\GameHelper\$(OutDir)Plugins\$(ProjectName)"
-          SkipUnchangedFiles="true" />
-  </Target>
+  <ItemGroup>
+    <None Update="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
 </Project>
