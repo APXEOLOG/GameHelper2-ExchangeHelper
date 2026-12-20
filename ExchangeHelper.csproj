@@ -8,7 +8,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <NoWarn>1701;1702;1591</NoWarn>
     <!-- Release version: the git tag must be v$(Version). -->
-    <Version>1.2.1</Version>
+    <Version>1.2.2</Version>
     <!-- Opts into GameHelper2's packaging (Plugins/Directory.Build.targets, v3.0.9+): generates
          plugin.json and the zip, and stages the plugin into GameHelper's output. -->
     <PluginRepository>https://github.com/APXEOLOG/GameHelper2-ExchangeHelper</PluginRepository>

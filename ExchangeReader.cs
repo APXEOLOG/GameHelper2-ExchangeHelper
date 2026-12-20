@@ -88,7 +88,7 @@ namespace ExchangeHelper
         /// <summary>The picker rows aren't scroll-corrected, so a row is only pointed at when the search leaves few of them.</summary>
         private const int MaxFilteredRows = 12;
 
-        private readonly List<(string Name, IntPtr Row, IntPtr Count)> pickerRows = new();
+        private readonly List<(string Name, IntPtr Row, IntPtr NameLabel, IntPtr Count)> pickerRows = new();
         private Dictionary<string, int> owned = new(StringComparer.OrdinalIgnoreCase);
         private DateTime nextPickerRefresh = DateTime.MinValue;
         private string pickerRowFor = string.Empty;
@@ -150,6 +150,7 @@ namespace ExchangeHelper
             if (this.pickerMode != (pickerOpen, state.PickerForWant))
             {
                 this.pickerMode = (pickerOpen, state.PickerForWant);
+                this.pickerRows.Clear();
                 this.nextOwnedRefresh = DateTime.MinValue;
             }
 
@@ -375,7 +376,7 @@ namespace ExchangeHelper
             this.pickerRowFor = name;
             this.pickerRow = IntPtr.Zero;
             var visible = 0;
-            foreach (var (rowName, row, _) in this.pickerRows)
+            foreach (var (rowName, row, _, _) in this.pickerRows)
             {
                 if (!IsVisible(row)) continue;
                 if (++visible > MaxFilteredRows) return this.pickerRow = IntPtr.Zero;
@@ -403,16 +404,27 @@ namespace ExchangeHelper
                 this.pickerList = list;
                 this.FindPickerRows(list);
             }
+            else
+            {
+                // The "Popular" group puts other items into the same rows, so a name kept from before can be wrong.
+                for (var i = 0; i < this.pickerRows.Count; i++)
+                {
+                    var row = this.pickerRows[i];
+                    this.pickerRows[i] = row with { Name = FirstLine(Label(row.NameLabel)) };
+                }
+            }
 
             if (IsForWant(panelKids)) return;
             var anyCount = false;
             var fresh = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (name, _, count) in this.pickerRows)
+            foreach (var (name, _, _, count) in this.pickerRows)
             {
+                if (name.Length == 0) continue;
                 var text = Label(count);
                 anyCount |= text.Length > 0;
-                var amount = ParseInt(text);
-                if (!fresh.TryGetValue(name, out var existing) || amount > existing) fresh[name] = amount;
+
+                // "Popular" comes first and repeats items; the item's own category, read later, is the one to trust.
+                fresh[name] = ParseInt(text);
             }
 
             // Checked again because the game may have switched sides while the counts were being read.
@@ -438,7 +450,7 @@ namespace ExchangeHelper
                         var cells = Children(row);
                         if (cells.Length < 2) continue;
                         var name = FirstLine(Label(cells[0]));
-                        if (name.Length > 0) this.pickerRows.Add((name, row, At(Children(cells[1]), 0)));
+                        if (name.Length > 0) this.pickerRows.Add((name, row, cells[0], At(Children(cells[1]), 0)));
                     }
                 }
             }
