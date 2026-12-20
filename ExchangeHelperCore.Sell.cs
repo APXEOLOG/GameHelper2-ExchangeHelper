@@ -237,13 +237,13 @@ namespace ExchangeHelper
             ImGui.EndTable();
         }
 
-        /// <summary>A Chaos value in Divine (from 1 Divine up) or Exalted.</summary>
+        /// <summary>A Chaos value in the biggest currency it is worth at least one of: Divine, Chaos, else Exalted.</summary>
         private string Worth(double chaos)
         {
             var (divine, exalted) = (this.prices!.ChaosPerDivine, this.prices.ChaosPerExalted);
             return divine > 0 && chaos >= divine ? $"{Num(chaos / divine)} Div"
-                : exalted > 0 ? $"{Num(chaos / exalted)} Ex"
-                : $"{Num(chaos)} Chaos";
+                : chaos >= 1 || exalted <= 0 ? $"{Num(chaos)} Chaos"
+                : $"{Num(chaos / exalted)} Ex";
         }
 
         /// <summary>Frames the next thing to click or fill (yellow) and the fields that are right (green).</summary>
