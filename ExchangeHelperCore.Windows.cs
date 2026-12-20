@@ -47,7 +47,7 @@ namespace ExchangeHelper
         /// <summary>Back to buttons when the exchange was just opened.</summary>
         private void MinimizeOnOpen(DateTime now)
         {
-            if (now - this.exchangeSeen > ClosedAfter) this.pricesOpen = this.sellOpen = this.portfolioOpen = false;
+            if (now - this.exchangeSeen > ClosedAfter) this.pricesOpen = this.sellOpen = this.portfolioOpen = this.tradesOpen = false;
             this.exchangeSeen = now;
         }
 
@@ -81,6 +81,7 @@ namespace ExchangeHelper
             this.portfolioHeight = 0;
             if (this.Settings.ShowPortfolio)
             {
+                if (this.tradesOpen) this.DrawTrades(state, this.columnPos, now);
                 if (this.portfolioOpen)
                 {
                     this.DrawPortfolio(state, now);

@@ -65,8 +65,7 @@ namespace ExchangeHelper
                 return;
             }
 
-            this.portfolio.Refresh(league, TimeSpan.FromHours(Math.Clamp(this.Settings.PortfolioUpdateHours, 1, 24)), now);
-            var data = this.portfolio.For(league);
+            var data = this.PortfolioPrices(league, now);
             if (data == null)
             {
                 ImGui.TextUnformatted(this.portfolio.Loading || this.portfolio.Error.Length == 0
@@ -75,6 +74,11 @@ namespace ExchangeHelper
                 return;
             }
 
+            var newBuys = this.trades == null ? 0 : this.buys.Pending(this.trades.Trades).Count;
+            var tradesText = this.PluginText.T("trades.title", "My trades");
+            if (newBuys > 0) tradesText = this.PluginText.F("trades.open_new", "My trades ({0} new)", newBuys);
+            if (ImGui.SmallButton($"{tradesText}##OpenTrades")) this.tradesOpen = !this.tradesOpen;
+            ImGuiHelper.ToolTip(this.PluginText.T("trades.tip_open", "Write down what you bought and see how it does over time."));
             var budget = Portfolio.Budget(state.OwnedItems, data.Series);
             this.DrawPortfolioTable(state, Portfolio.Build(data.Series, budget));
             ImGui.TextDisabled(this.PluginText.T("portfolio.both", "Two numbers = against Divine / against Chaos. An item has to beat both."));

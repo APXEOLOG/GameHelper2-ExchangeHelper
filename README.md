@@ -51,6 +51,14 @@ Basic currency loses value during a league. This window lists items that gained 
 - **Buying one:** click it to copy its name, open **I Want** and paste it. The **Exchange** window then suggests what to offer.
 - Divine, Chaos and Exalted are at the bottom for comparison.
 
+**My trades** (button at the top of the window) tracks what you bought:
+
+- **Completed purchases** are offered with what you really got and paid, read from the order card below the exchange. Click **Add** to track one, or **Skip**. **Check** means the plugin isn't sure: it fills the form so you can correct it. Open the exchange before you collect an order, or the plugin can't see it.
+- Or type one in: the amount, the item, what you paid in total and when (empty = now).
+- Each trade shows what it's worth now and a chart since you bought it. **Gain** compares it with keeping the same value in Divine / in Chaos, at the prices of the hour you bought.
+- The item list has the portfolio items and everything you own. Items that aren't in the portfolio get no chart, because their price comes from LootValue.
+- Trades are saved in `config/trades.json`, per league. Remove one after you sell it.
+
 Past leagues are no guarantee: there are only three of them, and patches change what items are worth. Trading costs aren't included. After about league day 35 these items did no better than Divine about half the time, and the window says so.
 
 Prices come from [poe2scout](https://poe2scout.com) and run one to two hours behind. They are downloaded only while the window is open, every hour (a setting), and kept in `config/portfolio.json`. The league is the one chosen in the **LootValue** plugin.

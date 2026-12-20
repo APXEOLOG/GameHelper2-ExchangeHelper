@@ -213,10 +213,10 @@ namespace ExchangeHelper
         }
 
         /// <summary>The current price: the middle one of the last three hours.</summary>
-        private static double? Now(List<PricePoint> series) => series.Count == 0 ? null : Near(series, series[^1].Time.AddHours(-1));
+        public static double? Now(List<PricePoint> series) => series.Count == 0 ? null : Near(series, series[^1].Time.AddHours(-1));
 
         /// <summary>The middle price of the hours right around <paramref name="time" />, or null when nothing was traded then.</summary>
-        private static double? Near(List<PricePoint> series, DateTime time)
+        public static double? Near(List<PricePoint> series, DateTime time)
         {
             // First hour that isn't too early, by halving: called for every point of the chart.
             var (low, high) = (0, series.Count);

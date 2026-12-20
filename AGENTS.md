@@ -16,6 +16,10 @@ A GameHelper2 plugin. This repo is cloned into `GameHelper2/Plugins/ExchangeHelp
 | `ExchangeHelperCore.Portfolio.cs` | The portfolio window and its settings. |
 | `Portfolio.cs` | Pure portfolio rules: the candidate items with their results in past leagues, ranking, marks. Test it on its own. |
 | `PortfolioData.cs` | Downloads hourly prices from poe2scout in the background. |
+| `OrderCards.cs` | Pure rules for reading completed purchases from the order cards, and the item codes. Test it on its own. |
+| `ItemNames.tsv` | Metadata path and English name of every item poe2scout lists (from `Currencies/ByCategory`). Items missing here show as "unknown item"; add new ones after a patch. |
+| `Trades.cs` | Pure rules for the player's own trades, and their file (`config/trades.json`; typed in by hand, so never discard it). Test it on its own. |
+| `ExchangeHelperCore.Trades.cs` | The "My trades" window. |
 | `Mem.cs` | Read-only memory access through GameHelper's internal SafeMemoryHandle (reflection). Never writes. |
 
 ## Rules
@@ -36,6 +40,10 @@ Order book inside the window object, at the calibrated offset (`0x478` on 1.0.0c
 - `+0x40` two `u16`: market rate (wanted, offered)
 
 Rows are 16 bytes each, `(owner gives, owner gets)`; a full list (5 rows) ends with the `(0, 0, count)` tail, a short list has no tail, and a side with no orders is an empty vector. **Which vector holds the buyers depends on the item pair** (first for Alchemy -> Chaos, second for Gemcutter's Prism -> Chaos). `Pricing.FirstListIsBuyers` picks the reading whose best buyer and best seller are closer to the Market Ratio (log scale); near 1 : 1 both are equally close, so it then compares with LootValue's downloaded price, and shows no book when that can't tell either. Don't assume the Market Ratio equals the best buyer: Prism showed 1 : 5 with the best buyer at 1 : 4. Rows are kept in lowest terms; `BookRow.HaveLot/WantLot` carry them so `Pricing.Limits` can cap suggested lots at the book's largest (the "fills only in whole lots" behaviour is inferred from user reports, not confirmed). If a patch moves the child indexes, update `ExchangeReader` and the summary at the top of that file.
+
+### Order cards
+
+`[19]` -> its visible child -> one child per order. Card: `[1]` "Buying", `[2]` "Selling", `[3]` status ("Order Completed"), `[4][1]` amount received, `[5][1]` amount left, `[6]`/`[7]` ordered wanted/offered amounts, `[8]` ordered ratio, `[9]` actual ratio. Items are icons only. The card's UI element also holds the order (`+0x3B0` on 1.0.0c): `+0x00` u32 Unix time **when it was placed** (checked against Client.txt), `+0x2C` u32 code of the offered item, `+0x30` code of the wanted item, `+0x34` offered amount, `+0x38` amount left, `+0x3C` amount received, `+0x40` gold. `OrderCards.Read` searches for it instead of using a fixed offset. A code is MurmurHash2 (seed 0) of the item's metadata path. Checked on one completed order (8 ordered, 7 received); cards of open, partly collected or cancelled orders haven't been seen yet.
 
 ## Comparing targets
 

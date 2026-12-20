@@ -46,6 +46,7 @@ namespace ExchangeHelper
             this.reader = new ExchangeReader(this.Settings, this.prices.Chaos);
             this.portfolio?.Dispose();
             this.portfolio = new PortfolioData(this.PortfolioPathname);
+            this.trades = new TradeBook(this.TradesPathname);
             try
             {
                 if (File.Exists(this.RatesPathname))
@@ -150,6 +151,7 @@ namespace ExchangeHelper
                 this.prices?.Refresh(now);
                 this.MinimizeOnOpen(now);
                 this.Remember(state, now);
+                this.buys.Update(state.CompletedBuys);
 
                 // Reading goes on in the background, so open windows are still open when you come back.
                 if (!IsGameOrOverlayFocused()) return;

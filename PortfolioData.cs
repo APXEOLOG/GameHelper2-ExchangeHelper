@@ -24,8 +24,11 @@ namespace ExchangeHelper
         /// <summary>A week, and a few hours to compare its start with.</summary>
         private const int Hours = (7 * 24) + 8;
 
-        /// <summary>Chaos is loaded further back, to tell how old the league is (up to 41 days).</summary>
-        private const int ChaosHours = 1000;
+        /// <summary>
+        ///     Chaos is loaded further back, to tell how old the league is (up to 41 days). So is Exalted, so trades can
+        ///     be valued at the time they were made.
+        /// </summary>
+        private const int MaxHours = 1000;
         private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(400);
         private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(15);
         private readonly string path;
@@ -61,13 +64,16 @@ namespace ExchangeHelper
         /// <summary>The prices of <paramref name="league" />, or null when there are none yet.</summary>
         public Snapshot? For(string league) => this.data is { Series.Count: > 0 } d && d.League == league ? d : null;
 
-        /// <summary>Downloads the prices when they are older than <paramref name="maxAge" />. Call only while they are shown.</summary>
-        public void Refresh(string league, TimeSpan maxAge, DateTime now)
+        /// <summary>
+        ///     Downloads the prices when they are older than <paramref name="maxAge" />. Call only while they are shown.
+        ///     Items in <paramref name="since" /> are loaded back to that time when it is more than a week ago.
+        /// </summary>
+        public void Refresh(string league, TimeSpan maxAge, DateTime now, IReadOnlyDictionary<string, DateTime>? since = null)
         {
             if (league.Length == 0 || this.Loading || now < this.nextTry) return;
             if (this.For(league) is { } have && now - have.FetchedUtc < maxAge) return;
             this.nextTry = now + RetryAfter;
-            this.loading = Task.Run(() => this.Download(league, this.stop.Token));
+            this.loading = Task.Run(() => this.Download(league, since, this.stop.Token));
         }
 
         public void Dispose()
@@ -90,7 +96,7 @@ namespace ExchangeHelper
             return points.OrderBy(p => p.Time).ToList();
         }
 
-        private async Task Download(string league, CancellationToken token)
+        private async Task Download(string league, IReadOnlyDictionary<string, DateTime>? since, CancellationToken token)
         {
             var now = DateTime.UtcNow;
 
@@ -102,7 +108,9 @@ namespace ExchangeHelper
             {
                 try
                 {
-                    var hours = item.Name == Portfolio.Chaos ? ChaosHours : Hours;
+                    var hours = item.Name is Portfolio.Chaos or Portfolio.Exalted ? MaxHours
+                        : since != null && since.TryGetValue(item.Name, out var first) ? Math.Clamp((int)(now - first).TotalHours + 8, Hours, MaxHours)
+                        : Hours;
                     var url = $"{Leagues}/{Uri.EscapeDataString(league)}/Items/{item.Id}/History?LogCount={hours}&EndTime={end}&ReferenceCurrency=divine";
                     using var response = await this.http.GetAsync(url, token).ConfigureAwait(false);
                     if (response.IsSuccessStatusCode)

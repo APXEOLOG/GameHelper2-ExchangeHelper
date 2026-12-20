@@ -35,6 +35,9 @@ namespace ExchangeHelper
         /// <summary>First number of the "3/10" text; -1 when it can't be read.</summary>
         public int Orders = -1;
 
+        /// <summary>Purchases on the order cards that say "Order Completed".</summary>
+        public IReadOnlyList<CompletedBuy> CompletedBuys = Array.Empty<CompletedBuy>();
+
         // Elements to highlight (zero when missing).
         public IntPtr WantSelector;
         public IntPtr HaveSelector;
@@ -98,6 +101,13 @@ namespace ExchangeHelper
         private (bool Open, bool ForWant) pickerMode;
 
         private readonly Func<string, double?> price;
+        private static readonly TimeSpan CardsInterval = TimeSpan.FromSeconds(1);
+
+        /// <summary>Where in an order card's UI element the order is looked for (0x3B0-0x3F0 on 1.0.0c).</summary>
+        private const int CardScanStart = 0x300;
+        private const int CardScanBytes = 0x200;
+        private DateTime nextCards = DateTime.MinValue;
+        private IReadOnlyList<CompletedBuy> completedBuys = Array.Empty<CompletedBuy>();
 
         /// <param name="settings">Plugin settings (the calibrated offset is stored there).</param>
         /// <param name="price">Downloaded Chaos value of an item, or null when unknown.</param>
@@ -116,7 +126,8 @@ namespace ExchangeHelper
             this.owned = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             this.pickerRows.Clear();
             this.nextPickerRefresh = DateTime.MinValue;
-            this.nextPanelSearch = this.nextCalibration = this.nextOwnedRefresh = DateTime.MinValue;
+            this.nextPanelSearch = this.nextCalibration = this.nextOwnedRefresh = this.nextCards = DateTime.MinValue;
+            this.completedBuys = Array.Empty<CompletedBuy>();
         }
 
         /// <summary>Reads the open exchange window, or returns null when it isn't open.</summary>
@@ -165,6 +176,13 @@ namespace ExchangeHelper
             state.OwnedItems = this.owned;
             state.Owned = this.owned.TryGetValue(state.HaveName, out var count) ? count : null;
             state.Orders = ParseOrders(Label(At(kids, 18)));
+            if (now >= this.nextCards)
+            {
+                this.nextCards = now + CardsInterval;
+                this.completedBuys = ReadCompletedBuys(At(kids, 19), now);
+            }
+
+            state.CompletedBuys = this.completedBuys;
             state.WantSelector = At(kids, 7);
             state.HaveSelector = At(kids, 10);
             state.WantField = At(kids, 5);
@@ -180,6 +198,36 @@ namespace ExchangeHelper
                 ? "Currency Exchange open; order book not located (needs a pair with a Market Ratio)"
                 : $"Order book at window +0x{this.settings.BookOffset:X} (buyers in the {(state.Book.FirstListIsBuyers ? "first" : "second")} list)";
             return state;
+        }
+
+        /// <summary>
+        ///     Order cards: [19] -> the visible list -> cards. A card has [3] status text, [4][1] amount received,
+        ///     [5][1] amount left, [6] and [7] ordered amounts, [9] actual ratio. The items are only icons, so their
+        ///     codes are read from the card itself.
+        /// </summary>
+        private static List<CompletedBuy> ReadCompletedBuys(IntPtr area, DateTime now)
+        {
+            var result = new List<CompletedBuy>();
+            foreach (var card in Children(area).Where(IsVisible).SelectMany(Children))
+            {
+                var cells = Children(card);
+                if (cells.Length < 10 || !IsVisible(card) || !Label(cells[3]).Contains("Completed", StringComparison.OrdinalIgnoreCase)) continue;
+                var data = Mem.ReadArray<uint>(card + CardScanStart, CardScanBytes / sizeof(uint));
+                if (OrderCards.Read(data, ParseInt(Label(cells[7])), ParseRatio(Label(cells[9])), now) is { } buy) result.Add(buy);
+            }
+
+            return result;
+        }
+
+        /// <summary>"{1} : {88}" -> 88: my items per wanted item.</summary>
+        private static double? ParseRatio(string text)
+        {
+            var m = MarketNumbers.Match(text);
+            return m.Success &&
+                   double.TryParse(m.Groups[1].Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var want) &&
+                   double.TryParse(m.Groups[2].Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var have) && want > 0
+                ? have / want
+                : null;
         }
 
         private static IntPtr[] Children(IntPtr address) =>
