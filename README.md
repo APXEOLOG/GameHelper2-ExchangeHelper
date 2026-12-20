@@ -46,7 +46,7 @@ The second window guides you through selling what you own, one item at a time. Y
 
 1. Open the Currency Exchange, click the **Sell list** button, then click **I Have** once, so the game loads your item counts.
 2. The list shows what you own, most valuable first. Items worth less than the minimum (default 5 Exalted for the whole stack) are left out.
-3. Follow the yellow frames: choose the item, choose the currency, type the two numbers. **Copy name** puts the item's name on the clipboard for the picker's search box.
+3. Follow the yellow frames: choose the item, choose the currency, type the two numbers. When the item picker opens, the name to search for is already on the clipboard, so you can paste it into the search box (a setting; **Copy name** does it by hand).
 4. A field turns green when its number matches. When both match, **Place Order** is framed too. Check the numbers and click it.
 5. The list moves to the next item when it sees the new order. If it doesn't, click **Mark as listed**.
 
@@ -89,6 +89,7 @@ Needs GameHelper2 **3.0.9 or later**.
 | Wall: times the median row | 5 | A competing row is a wall when its stock is at least this many times the median row... |
 | Wall: minimum stock | 100 | ...and at least this much. |
 | Offer the sell list | on | The **Sell list** button, its window and its frames. |
+| Copy the item name when the item picker opens | on | Only while the sell list is open. Replaces what you had copied. |
 | Warn when an order pays less than the usual price by (%) | 25 | The low price warning. |
 | Find the order book again | | Forgets the calibrated offset (see below). |
 | Write debug_snapshot.json | off | Writes what the plugin reads to `Plugins\ExchangeHelper\debug_snapshot.json` every 2 s. |

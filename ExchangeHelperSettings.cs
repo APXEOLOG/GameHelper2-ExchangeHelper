@@ -59,6 +59,9 @@ namespace ExchangeHelper
         /// <summary>Base currency the sell list sells for; empty = chosen per item.</summary>
         public string SellFor = string.Empty;
 
+        /// <summary>Put the name to search for on the clipboard when the item picker opens in sell list mode.</summary>
+        public bool SellAutoCopy = true;
+
         /// <summary>Warn when an order pays this much (percent) less than the downloaded price.</summary>
         public int SellWarnPercent = 25;
 

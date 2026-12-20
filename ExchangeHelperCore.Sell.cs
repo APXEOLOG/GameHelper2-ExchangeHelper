@@ -11,7 +11,8 @@ namespace ExchangeHelper
 
     /// <summary>
     ///     The sell list: what to sell next, which field to fill and with what. It only draws; the player does
-    ///     every click and key press. The item name is copied to the clipboard only when its button is clicked.
+    ///     every click and key press. The item name goes to the clipboard when its button is clicked or, if enabled, when
+    ///     the item picker opens.
     /// </summary>
     public sealed partial class ExchangeHelperCore
     {
@@ -27,12 +28,17 @@ namespace ExchangeHelper
         private PriceCache? prices;
         private string lastPlaced = string.Empty;
 
+        /// <summary>Name already copied for the open item picker, so it's copied once and not every frame.</summary>
+        private string autoCopied = string.Empty;
+
         private void DrawSellSettings()
         {
             ImGui.Checkbox(this.PluginText.Label("settings.show_sell_list", "Offer the sell list (button next to the Currency Exchange)", "ShowSellList"), ref this.Settings.ShowSellList);
             ImGuiHelper.ToolTip(this.PluginText.T("settings.show_sell_list_tooltip", "Lists what you own by value, and highlights what to click and type to sell each item. You do every click yourself. Values come from the LootValue plugin's prices, so keep it enabled."));
             ImGui.Indent();
             ImGui.BeginDisabled(!this.Settings.ShowSellList);
+            ImGui.Checkbox(this.PluginText.Label("settings.sell_auto_copy", "Copy the item name when the item picker opens", "SellAutoCopy"), ref this.Settings.SellAutoCopy);
+            ImGuiHelper.ToolTip(this.PluginText.T("settings.sell_auto_copy_tooltip", "When the item picker opens while the sell list is open, the name to search for is put on the clipboard, so you can paste it into the search box. This replaces what you had copied."));
             ImGui.SliderInt(this.PluginText.Label("settings.sell_warn", "Warn when an order pays less than the usual price by (%)", "SellWarn"), ref this.Settings.SellWarnPercent, 5, 90);
             ImGui.EndDisabled();
             ImGui.Unindent();
@@ -172,7 +178,7 @@ namespace ExchangeHelper
 
             var text = guide.Step switch
             {
-                SellStep.PickHave => this.PluginText.T("sell.step_have", "1. Click \"I Have\" and choose this item. \"Copy name\" lets you paste it into the search."),
+                SellStep.PickHave => this.PluginText.T("sell.step_have", "1. Click \"I Have\" and choose this item. Paste its name into the search (\"Copy name\" copies it)."),
                 SellStep.PickWant => this.PluginText.F("sell.step_want", "2. Click \"I Want\" and choose {0}.", target),
                 SellStep.WaitForBook => this.PluginText.T("sell.step_wait", "Waiting for the order book..."),
                 SellStep.TypeAmounts => this.PluginText.F("sell.step_type", "3. Type {0:N0} into \"I Want\" and {1:N0} into \"I Have\".", guide.Order!.Want, guide.Order.Have),
@@ -246,9 +252,16 @@ namespace ExchangeHelper
         private void DrawHighlights(ExchangeState state, SellItem item, SellGuide guide, string target, DateTime now)
         {
             var open = state.PickerSearch != IntPtr.Zero;
+            if (!open) this.autoCopied = string.Empty;
             if (open)
             {
                 var wanted = state.PickerForWant ? target : item.Name;
+                if (this.Settings.SellAutoCopy && wanted != this.autoCopied)
+                {
+                    this.autoCopied = wanted;
+                    ImGui.SetClipboardText(wanted);
+                }
+
                 var row = this.reader!.FindPickerRow(wanted, now);
                 Frame(row != IntPtr.Zero ? row : state.PickerSearch, NextColor, row != IntPtr.Zero ? string.Empty : wanted);
                 return;

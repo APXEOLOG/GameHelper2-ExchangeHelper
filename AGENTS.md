@@ -17,7 +17,7 @@ A GameHelper2 plugin. This repo is cloned into `GameHelper2/Plugins/ExchangeHelp
 
 ## Rules
 
-- **Display only.** Never click, type, move the mouse or send input to the game.  The sell list may copy an item name to the clipboard, only when its button is clicked.
+- **Display only.** Never click, type, move the mouse or send input to the game.  The sell list may copy an item name to the clipboard, when its button is clicked or, with `SellAutoCopy`, once when the item picker opens while the sell list is open.
 - **Rates** are always "my items per 1 wanted item". A higher rate is a cheaper offer.
   - Available rows: the buyer's order, `give` = wanted item, `get` = my item, so `rate = get / give`.
   - Competing rows: another seller's order, `give` = my item, `get` = wanted item, so `rate = give / get`.
