@@ -79,7 +79,7 @@ Needs GameHelper2 **3.0.9 or later**.
 | Setting | Default | Meaning |
 |---|---|---|
 | Show owned count | on | The `(264)` label. Offsets move it. |
-| Offer price suggestions | on | The **Prices** button and its panel. They sit to the right of the space the item picker needs; offsets move both. |
+| Offer price suggestions | on | The **Prices** button and its panel. They sit at the right edge of the exchange, or of the item picker while it is open; offsets move both. |
 | Also suggest "sell all" orders | on | The "Sell all" column. |
 | May keep up to (%) | 5 | When buying: how many more than typed it may suggest. When selling: how much a suggestion may hold back when a smaller amount rounds better or fits a normal lot. 0 = always sell the full amount. |
 | Compare Exalted / Chaos / Divine | on | The "which currency is best" line. |

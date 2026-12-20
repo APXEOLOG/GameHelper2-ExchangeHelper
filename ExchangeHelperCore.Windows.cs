@@ -20,12 +20,6 @@ namespace ExchangeHelper
 
         private const float ColumnGap = 4;
 
-        /// <summary>
-        ///     How far the item picker reaches past the exchange's right edge, as a share of the exchange's
-        ///     height (135 of 1138 px at 1440p). Always kept free, so the column doesn't jump when the picker opens.
-        /// </summary>
-        private const float PickerOverhang = 0.12f;
-
         /// <summary>Where the next button or window of the column goes.</summary>
         private Vector2 columnPos;
         private DateTime exchangeSeen = DateTime.MinValue;
@@ -59,7 +53,8 @@ namespace ExchangeHelper
         /// </summary>
         private void DrawColumn(ExchangeState state, DateTime now)
         {
-            var right = Math.Max(state.PanelPos.X + state.PanelSize.X + (state.PanelSize.Y * PickerOverhang), state.PickerRight);
+            // The open item picker reaches past the exchange's right edge (PickerRight is 0 while it's closed).
+            var right = Math.Max(state.PanelPos.X + state.PanelSize.X, state.PickerRight);
             this.columnPos = new Vector2(
                 right + this.Settings.PanelOffsetX,
                 state.PanelPos.Y + this.Settings.PanelOffsetY);
