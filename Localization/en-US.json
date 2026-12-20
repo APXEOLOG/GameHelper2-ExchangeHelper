@@ -14,7 +14,7 @@
   "settings.status": "Status",
   "settings.show_sell_all": "Also suggest \"sell all\" orders",
   "settings.sell_all_keep": "May keep up to (%)",
-  "settings.sell_all_keep_tooltip": "Orders are whole numbers, so an amount may not divide well at the target ratio, or may only fit an unusual lot. Suggestions may sell a few less (up to this share) when that rounds better; the rest stays with you.",
+  "settings.sell_all_keep_tooltip": "Orders are whole numbers, so an amount may not divide well at the target ratio, or may only fit an unusual lot. Suggestions may sell a few less (up to this share) when that rounds better; the rest stays with you. When buying, it may suggest this much more than you typed.",
   "settings.show_compare": "Compare Exalted / Chaos / Divine",
   "settings.show_compare_tooltip": "Switch \"I Want\" between Exalted, Chaos and Divine for the same item: the panel compares what each would get you, converted with the rates from the Exalted/Chaos/Divine books you have opened.",
   "settings.compare_minutes": "Compare: use books seen in the last (min)",

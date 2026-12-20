@@ -190,6 +190,127 @@ namespace ExchangeHelper
         }
 
         /// <summary>
+        ///     The same three options for buying at least <paramref name="amount" /> items: the offered item is a
+        ///     base currency, so the "I Want" amount is fixed and the price is rounded. Instant pays the cheapest
+        ///     seller's price, Outbid offers one step more than the front buyer, Before wall one step more than the
+        ///     first wall. Takes the asked amount when an order for it rounds well, otherwise up to
+        ///     <paramref name="maxExtraFraction" /> more; never less.
+        /// </summary>
+        public static List<Suggestion> SuggestBuy(OrderBook book, int amount, double wallFactor, int minWall, double maxExtraFraction)
+        {
+            if (amount <= 0) return new List<Suggestion>();
+            amount = Math.Min(amount, MaxAmount);
+            var maxWant = amount + Math.Min(MaxSellAllSteps, (int)Math.Floor(amount * Math.Clamp(maxExtraFraction, 0, 0.5)));
+            maxWant = Math.Min(maxWant, MaxAmount);
+            var limits = Limits(book);
+            var fill = book.BestAvailable;
+            var result = new List<Suggestion>();
+            bool BookSized(int h, int w)
+            {
+                var g = Gcd(h, w);
+                return h / g <= limits.Have && w / g <= limits.Want;
+            }
+
+            foreach (var target in Targets(book, wallFactor, minWall))
+            {
+                var t = target.Name == "Undercut" ? target with { Name = "Outbid" } : target;
+                if (amount * t.Rate > MaxAmount)
+                {
+                    result.Add(new Suggestion(t.Name, 0, 0, 0, "costs too much for one order"));
+                    continue;
+                }
+
+                (int Have, int Want, string Note) Find()
+                {
+                    // A book-sized lot, unless it costs clearly more than the best order of any size.
+                    double Loss(int h, int w) => h == 0 ? double.MaxValue : Math.Abs(((double)h / w / t.Rate) - 1);
+                    var sized = SearchBuy(amount, maxWant, t, fill, BookSized);
+                    var any = SearchBuy(amount, maxWant, t, fill, (_, _) => true);
+                    if (any.Have == 0) return (0, 0, string.Empty);
+                    return Loss(sized.Have, sized.Want) <= Loss(any.Have, any.Want) + MaxLotLoss
+                        ? (sized.Have, sized.Want, string.Empty)
+                        : (any.Have, any.Want, BookSized(any.Have, any.Want) ? string.Empty : "odd lot, may fill only partly");
+                }
+
+                var (have, want, note) = Find();
+                if (have == 0 && t.Mode == Mode.Beat)
+                {
+                    t = t with { Mode = Mode.Join, Note = t.Name == "Outbid" ? "no room to outbid; queues with the front buyer" : $"no room in front; queues with it ({t.Note})" };
+                    (have, want, note) = Find();
+                }
+
+                if (have == 0 || (t.Mode != Mode.Fill && Math.Abs(Math.Log((double)have / want / t.Rate)) > MaxListingGap))
+                {
+                    result.Add(new Suggestion(t.Name, 0, 0, 0, "too few to bid near the market"));
+                    continue;
+                }
+
+                if (t.Mode == Mode.Fill)
+                {
+                    // A whole-number price can be well above the market for a few cheap items.
+                    var extra = (have / (want * t.Rate)) - 1;
+                    var same = Math.Min(MaxAmount, (int)Math.Floor((have / t.Rate) + 1e-9));
+                    if (extra > MaxLotLoss)
+                    {
+                        var rounding = same > want ? $"rounding costs {extra * 100:0}%; the same price buys {same:N0}" : $"rounding costs {extra * 100:0}%";
+                        note = note.Length == 0 ? rounding : $"{note}; {rounding}";
+                    }
+                }
+
+                result.Add(Make(book, t, have, want, note));
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        ///     The (have, want) for buying: the smallest amount from <paramref name="amount" /> up whose price is
+        ///     within <see cref="GoodRounding" /> of the target, else the one closest to it. (0, 0) if none.
+        /// </summary>
+        private static (int Have, int Want) SearchBuy(int amount, int maxWant, Target t, double? fill, Func<int, int, bool> allowed)
+        {
+            int bestHave = 0, bestWant = 0;
+            var bestLoss = double.MaxValue;
+            for (var w = amount; w <= maxWant; w++)
+            {
+                var exact = w * t.Rate;
+                var step = t.Mode == Mode.Join ? -1 : 1;
+                var start = t.Mode switch
+                {
+                    Mode.Fill => (int)Math.Ceiling(exact - 1e-9),
+                    Mode.Beat => (int)Math.Floor(exact + 1e-9) + 1,
+                    _ => (int)Math.Floor(exact + 1e-9),
+                };
+                var tries = Math.Max(1, (int)Math.Floor(exact * MaxLotLoss));
+                for (var i = 0; i <= tries; i++)
+                {
+                    var h = start + (i * step);
+                    if (h < 1 || h > MaxAmount) break;
+                    if (t.Mode != Mode.Fill && fill is { } f && (double)h / w >= f - 1e-9)
+                    {
+                        if (step > 0) break;
+                        continue;
+                    }
+
+                    if (!allowed(h, w)) continue;
+                    var loss = Math.Abs(h - exact) / exact;
+                    if (loss < bestLoss - 1e-9)
+                    {
+                        bestLoss = loss;
+                        bestHave = h;
+                        bestWant = w;
+                    }
+
+                    break;
+                }
+
+                if (bestLoss <= GoodRounding) break;
+            }
+
+            return (bestHave, bestWant);
+        }
+
+        /// <summary>
         ///     Largest lot per side among the visible rows, but at least <see cref="MinLot" />, so a book of
         ///     only whole ratios (1 : 8, 1 : 10) still allows a small step between them.
         /// </summary>
@@ -269,6 +390,9 @@ namespace ExchangeHelper
 
         /// <summary>Undercut / Before wall orders further than this (log scale, ~5%) from their target row aren't suggested.</summary>
         private const double MaxListingGap = 0.05;
+
+        /// <summary>When buying, the first amount whose price is this close to the target is taken.</summary>
+        private const double GoodRounding = 0.01;
 
         /// <summary>Smallest lot limit per side, so a book of only whole ratios still allows steps like 15 : 2.</summary>
         private const int MinLot = 20;

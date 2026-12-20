@@ -106,7 +106,7 @@ namespace ExchangeHelper
             ImGui.BeginDisabled(!this.Settings.ShowSuggestions);
             ImGui.Checkbox(this.PluginText.Label("settings.show_sell_all", "Also suggest \"sell all\" orders", "ShowSellAll"), ref this.Settings.ShowSellAll);
             ImGui.SliderInt(this.PluginText.Label("settings.sell_all_keep", "May keep up to (%)", "SellAllKeep"), ref this.Settings.SellAllMaxKeepPercent, 0, 20);
-            ImGuiHelper.ToolTip(this.PluginText.T("settings.sell_all_keep_tooltip", "Orders are whole numbers, so all you own may not divide well at the target ratio. \"Sell all\" may sell a few less (up to this share) when that loses less to rounding; the rest stays with you."));
+            ImGuiHelper.ToolTip(this.PluginText.T("settings.sell_all_keep_tooltip", "Orders are whole numbers, so all you own may not divide well at the target ratio. \"Sell all\" may sell a few less (up to this share) when that loses less to rounding; the rest stays with you. When buying, it may suggest this much more than you typed."));
             ImGui.Checkbox(this.PluginText.Label("settings.show_compare", "Compare Exalted / Chaos / Divine", "ShowCompare"), ref this.Settings.ShowCompare);
             ImGuiHelper.ToolTip(this.PluginText.T("settings.show_compare_tooltip", "Switch \"I Want\" between Exalted, Chaos and Divine for the same item: the panel compares what each would get you, converted with the rates from the Exalted/Chaos/Divine books you have opened."));
             ImGui.InputInt(this.PluginText.Label("settings.compare_minutes", "Compare: use books seen in the last (min)", "CompareMinutes"), ref this.Settings.CompareBookMinutes);
@@ -177,6 +177,9 @@ namespace ExchangeHelper
             draw.AddText(pos, 0xFF8CEBFF, text);
         }
 
+        /// <summary>Offering a base currency means buying: the "I Want" amount is what counts.</summary>
+        private static bool IsBuying(ExchangeState state) => RateStore.IsBase(state.HaveName);
+
         private void DrawPanel(ExchangeState state)
         {
             ImGui.SetNextWindowPos(this.columnPos);
@@ -199,12 +202,21 @@ namespace ExchangeHelper
                 return;
             }
 
-            ImGui.TextColored(new Vector4(1f, 0.92f, 0.55f, 1f), $"Sell {state.HaveName} for {state.WantName}");
+            var buying = IsBuying(state);
+            ImGui.TextColored(new Vector4(1f, 0.92f, 0.55f, 1f), buying ? $"Buy {state.WantName} with {state.HaveName}" : $"Sell {state.HaveName} for {state.WantName}");
             this.DrawBaseRates();
             var book = state.Book;
             if (book == null)
             {
                 ImGui.TextDisabled("Order book not found yet. It is located once a pair with a Market Ratio is selected.");
+                ImGui.End();
+                return;
+            }
+
+            if (buying)
+            {
+                if (state.WantAmount > 0) this.DrawBuyOrders(state, book);
+                else ImGui.TextDisabled("Type how many you want into \"I Want\" to get suggestions.");
                 ImGui.End();
                 return;
             }
@@ -286,15 +298,61 @@ namespace ExchangeHelper
         }
 
         /// <summary>Suggestions for <paramref name="amount" />, recomputed only when the book or settings change.</summary>
-        private List<Suggestion> Suggestions(OrderBook book, int amount)
+        private List<Suggestion> Suggestions(OrderBook book, int amount, bool buying = false)
         {
             var key = string.Join(";", book.Available.Concat(book.Competing).Select(r => $"{r.HaveLot}:{r.WantLot}x{r.Count}")) +
-                      $"|{amount}|{this.Settings.WallFactor}|{this.Settings.MinWallStock}|{this.Settings.SellAllMaxKeepPercent}";
+                      $"|{amount}|{buying}|{this.Settings.WallFactor}|{this.Settings.MinWallStock}|{this.Settings.SellAllMaxKeepPercent}";
             if (this.suggestionCache.TryGetValue(key, out var cached)) return cached;
             if (this.suggestionCache.Count > 16) this.suggestionCache.Clear();
-            var result = Pricing.Suggest(book, amount, this.Settings.WallFactor, Math.Max(0, this.Settings.MinWallStock), this.Settings.SellAllMaxKeepPercent / 100.0);
+            var (wall, minWall, flex) = (this.Settings.WallFactor, Math.Max(0, this.Settings.MinWallStock), this.Settings.SellAllMaxKeepPercent / 100.0);
+            var result = buying ? Pricing.SuggestBuy(book, amount, wall, minWall, flex) : Pricing.Suggest(book, amount, wall, minWall, flex);
             this.suggestionCache[key] = result;
             return result;
+        }
+
+        /// <summary>Buying: a row per option with what to type and the ratio, for the typed "I Want" amount.</summary>
+        private void DrawBuyOrders(ExchangeState state, OrderBook book)
+        {
+            if (!ImGui.BeginTable("##buyorders", 5, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.BordersInnerV)) return;
+            ImGui.TableSetupColumn("Option");
+            ImGui.TableSetupColumn($"Buy {state.WantAmount:N0}");
+            ImGui.TableSetupColumn("Ratio");
+            ImGui.TableSetupColumn("Ahead of you");
+            ImGui.TableSetupColumn("Note");
+            ImGui.TableHeadersRow();
+            foreach (var s in this.Suggestions(book, state.WantAmount, true))
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(s.Name);
+                OrderCell(s, "-");
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(s.Want > 0 ? Pricing.FormatRate(s.Rate, true) : "-");
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(s.Name == "Instant" || s.Want <= 0 ? "-" : s.Ahead.ToString("N0"));
+                ImGui.TableNextColumn();
+                ImGui.TextDisabled(ShortNote(s.Note));
+            }
+
+            ImGui.EndTable();
+            ImGui.TextDisabled($"Type the first number into \"I Want\" ({Compare.Short(state.WantName)}), the second into \"I Have\" ({Compare.Short(state.HaveName)}).");
+        }
+
+        /// <summary>A table cell with what to type, "I Want for I Have", or <paramref name="none" />.</summary>
+        private static void OrderCell(Suggestion s, string none)
+        {
+            ImGui.TableNextColumn();
+            if (s.Want <= 0)
+            {
+                ImGui.TextDisabled(none);
+                return;
+            }
+
+            ImGui.TextColored(Green, $"{s.Want:N0}");
+            ImGui.SameLine(0, 4);
+            ImGui.TextUnformatted("for");
+            ImGui.SameLine(0, 4);
+            ImGui.TextColored(Green, $"{s.Have:N0}");
         }
 
         /// <summary>
@@ -317,7 +375,6 @@ namespace ExchangeHelper
             ImGui.TableSetupColumn("Ahead of you");
             ImGui.TableSetupColumn("Note");
             ImGui.TableHeadersRow();
-            var green = new Vector4(0.55f, 1f, 0.55f, 1f);
             var rows = (typed ?? all)!;
             for (var i = 0; i < rows.Count; i++)
             {
@@ -325,8 +382,8 @@ namespace ExchangeHelper
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(main.Name);
-                if (typed != null) Cell(typed[i]);
-                if (all != null) Cell(all[i]);
+                if (typed != null) OrderCell(typed[i], "too few");
+                if (all != null) OrderCell(all[i], "too few");
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(main.Name == "Instant" || main.Want <= 0 ? "-" : main.Ahead.ToString("N0"));
                 ImGui.TableNextColumn();
@@ -335,22 +392,6 @@ namespace ExchangeHelper
 
             ImGui.EndTable();
             ImGui.TextDisabled($"Type the first number into \"I Want\" ({want}), the second into \"I Have\" ({have}).");
-
-            void Cell(Suggestion s)
-            {
-                ImGui.TableNextColumn();
-                if (s.Want <= 0)
-                {
-                    ImGui.TextDisabled("too few");
-                    return;
-                }
-
-                ImGui.TextColored(green, $"{s.Want:N0}");
-                ImGui.SameLine(0, 4);
-                ImGui.TextUnformatted("for");
-                ImGui.SameLine(0, 4);
-                ImGui.TextColored(green, $"{s.Have:N0}");
-            }
         }
 
         /// <summary>Keeps only the notes that change what to do (no "fills now", no "keeps N": the numbers show that).</summary>
@@ -361,7 +402,8 @@ namespace ExchangeHelper
 
         private void WriteSnapshot(ExchangeState state)
         {
-            var amount = state.HaveAmount > 0 ? state.HaveAmount : state.Owned ?? 0;
+            var buying = IsBuying(state);
+            var amount = buying ? state.WantAmount : state.HaveAmount > 0 ? state.HaveAmount : state.Owned ?? 0;
             var snapshot = new
             {
                 time = DateTime.Now,
@@ -370,15 +412,16 @@ namespace ExchangeHelper
                 state.WantAmount,
                 state.HaveAmount,
                 state.Owned,
+                buying,
                 bookOffset = $"0x{this.Settings.BookOffset:X}",
                 marketRate = state.Book?.MarketRate,
                 available = state.Book?.Available,
                 competing = state.Book?.Competing,
                 lotLimits = state.Book == null ? (LotLimits?)null : Pricing.Limits(state.Book),
-                suggestions = state.Book == null ? null : this.Suggestions(state.Book, amount),
-                sellAll = state.Book == null || state.Owned is not > 0 ? null : this.Suggestions(state.Book, state.Owned.Value),
+                suggestions = state.Book == null ? null : this.Suggestions(state.Book, amount, buying),
+                sellAll = buying || state.Book == null || state.Owned is not > 0 ? null : this.Suggestions(state.Book, state.Owned.Value),
                 rates = this.rates.Rates,
-                compare = state.Book == null ? null : Compare.Targets(
+                compare = buying || state.Book == null ? null : Compare.Targets(
                     state.HaveName,
                     state.WantName,
                     amount,

@@ -47,6 +47,9 @@ namespace ExchangeHelper
 
         /// <summary>The open picker chooses the wanted item (its title equals the "I Want" label).</summary>
         public bool PickerForWant;
+
+        /// <summary>Right edge of the open item picker; 0 while it's closed.</summary>
+        public float PickerRight;
     }
 
     /// <summary>
@@ -159,6 +162,11 @@ namespace ExchangeHelper
             state.WantField = At(kids, 5);
             state.HaveField = At(kids, 8);
             state.PlaceButton = At(kids, 16);
+            if (pickerOpen && PluginUiElementReflection.TryGetAbsoluteRect(picker, out var pickerPos, out var pickerSize))
+            {
+                state.PickerRight = pickerPos.X + pickerSize.X;
+            }
+
             state.PickerSearch = pickerOpen ? Child(kids, 21, 4) : IntPtr.Zero;
             this.Status = state.Book == null
                 ? "Currency Exchange open; order book not located (needs a pair with a Market Ratio)"

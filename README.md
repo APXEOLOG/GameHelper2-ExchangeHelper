@@ -28,6 +28,18 @@ The panel is one small table: a row per option, a column for the amount you type
 
 The order book is read from game memory, so you don't need to hover "Market Ratio". It's the same data as that tooltip: 5 rows per side plus the "and beyond" total.
 
+## Buying
+
+When **I Have** is Chaos, Exalted or Divine, the **Prices** window switches to buying: type how many you want into **I Want**, and it shows what to offer for that many.
+
+| Option | What it does |
+|---|---|
+| **Instant** | Pays what the cheapest seller asks, so the order fills now. |
+| **Outbid** | Offers one step more than the top buyer, so nobody is ahead of you. |
+| **Before wall** | Offers one step more than the first big group of buyers. Cheaper, but you wait behind the small ones. |
+
+It never suggests fewer than you typed, but may suggest up to 5% more (the "May keep up to" setting) when that rounds better. For a few cheap items, whole numbers can make you overpay; it then says how much, and how many the same price buys. Trading one base currency for another also counts as buying.
+
 ## Sell list
 
 The second window guides you through selling what you own, one item at a time. You do every click and key press.
@@ -67,9 +79,9 @@ Needs GameHelper2 **3.0.9 or later**.
 | Setting | Default | Meaning |
 |---|---|---|
 | Show owned count | on | The `(264)` label. Offsets move it. |
-| Offer price suggestions | on | The **Prices** button and its panel. Offsets move both relative to the window's top-right corner. |
+| Offer price suggestions | on | The **Prices** button and its panel. They sit to the right of the space the item picker needs; offsets move both. |
 | Also suggest "sell all" orders | on | The "Sell all" column. |
-| May keep up to (%) | 5 | How much a suggestion may hold back when a smaller amount rounds better or fits a normal lot. 0 = always sell the full amount. |
+| May keep up to (%) | 5 | When buying: how many more than typed it may suggest. When selling: how much a suggestion may hold back when a smaller amount rounds better or fits a normal lot. 0 = always sell the full amount. |
 | Compare Exalted / Chaos / Divine | on | The "which currency is best" line. |
 | Compare: use books seen in the last (min) | 10 | How long a target's book stays in the comparison. |
 | Compare: rates are stale after (min) | 30 | Older rates are shown in orange. |

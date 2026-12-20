@@ -8,7 +8,7 @@ A GameHelper2 plugin. This repo is cloned into `GameHelper2/Plugins/ExchangeHelp
 |---|---|
 | `ExchangeHelperCore.cs` | The plugin: settings UI, the owned-count label, the suggestions panel, debug snapshot, error pause. |
 | `ExchangeReader.cs` | All game reads: finds the exchange window, reads its fields, calibrates and reads the order book, reads owned counts from the item picker. |
-| `Pricing.cs` | Pure pricing rules (no game access). Test it on its own. |
+| `Pricing.cs` | Pure pricing rules (no game access): `Suggest` fixes the "I Have" amount (selling), `SuggestBuy` the "I Want" amount (buying, when "I Have" is a base currency). Test it on its own. |
 | `ExchangeHelperCore.Sell.cs` | The sell list window and the frames around game fields. |
 | `ExchangeHelperCore.Windows.cs` | The buttons next to the exchange and which windows are open (in memory, reset every time the exchange opens). |
 | `SellList.cs` | Pure sell list rules: what to list, the next step, spotting a placed order. Test it on its own. |
