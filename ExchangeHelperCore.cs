@@ -42,8 +42,8 @@ namespace ExchangeHelper
                 this.Settings = JsonConvert.DeserializeObject<ExchangeHelperSettings>(content) ?? new ExchangeHelperSettings();
             }
 
-            this.reader = new ExchangeReader(this.Settings);
             this.prices = new PriceCache(Path.Join(this.DllDirectory, "..", "LootValue", "price_cache.json"));
+            this.reader = new ExchangeReader(this.Settings, this.prices.Chaos);
             try
             {
                 if (File.Exists(this.RatesPathname))
@@ -142,6 +142,7 @@ namespace ExchangeHelper
             {
                 var state = this.reader.Read();
                 if (state == null) return;
+                this.prices?.Refresh(now);
                 this.MinimizeOnOpen(now);
                 this.Remember(state, now);
 
@@ -211,7 +212,9 @@ namespace ExchangeHelper
             var book = state.Book;
             if (book == null)
             {
-                ImGui.TextDisabled("Order book not found yet. It is located once a pair with a Market Ratio is selected.");
+                ImGui.TextDisabled(state.BookUndecided
+                    ? "The Market Ratio is too close to 1 : 1 to tell buyers from sellers, and there is no downloaded price to check against."
+                    : "Order book not found yet. It is located once a pair with a Market Ratio is selected.");
                 ImGui.End();
                 return;
             }

@@ -48,6 +48,9 @@ namespace ExchangeHelper
         /// <summary>The open picker chooses the wanted item (its title equals the "I Want" label).</summary>
         public bool PickerForWant;
 
+        /// <summary>The book was found, but not which side is which (Market Ratio near 1 : 1 and no downloaded price).</summary>
+        public bool BookUndecided;
+
         /// <summary>Right edge of the open item picker; 0 while it's closed.</summary>
         public float PickerRight;
     }
@@ -70,8 +73,6 @@ namespace ExchangeHelper
         private const int VisibleRows = 5;
         private const int CalibrationScanBytes = 0x1000;
 
-        /// <summary>The two ways of reading the lists must differ at least this much (log scale) to pick one.</summary>
-        private const double AssignmentMargin = 0.05;
         private static readonly Regex MarketNumbers = new(@"\{([\d.,]+)\}\s*:\s*<[^>]*>\{([\d.,]+)\}", RegexOptions.Compiled);
         private static readonly TimeSpan PanelSearchInterval = TimeSpan.FromSeconds(1);
         private static readonly TimeSpan CalibrationInterval = TimeSpan.FromSeconds(2);
@@ -96,9 +97,14 @@ namespace ExchangeHelper
         private IntPtr pickerList;
         private (bool Open, bool ForWant) pickerMode;
 
-        public ExchangeReader(ExchangeHelperSettings settings)
+        private readonly Func<string, double?> price;
+
+        /// <param name="settings">Plugin settings (the calibrated offset is stored there).</param>
+        /// <param name="price">Downloaded Chaos value of an item, or null when unknown.</param>
+        public ExchangeReader(ExchangeHelperSettings settings, Func<string, double?> price)
         {
             this.settings = settings;
+            this.price = price;
         }
 
         /// <summary>Gets a short status for the settings window.</summary>
@@ -143,7 +149,8 @@ namespace ExchangeHelper
             };
             PluginUiElementReflection.TryGetAbsoluteRect(this.panel, out state.PanelPos, out state.PanelSize);
             state.HaveLabelRect = PluginUiElementReflection.TryGetAbsoluteRect(At(kids, 9), out state.HaveLabelPos, out state.HaveLabelSize);
-            state.Book = this.ReadBook(this.panel, Label(At(kids, 14)), now);
+            var priceRate = this.price(state.WantName) is { } wantPrice && this.price(state.HaveName) is > 0 and var havePrice ? wantPrice / havePrice : (double?)null;
+            state.Book = this.ReadBook(this.panel, Label(At(kids, 14)), priceRate, now, out state.BookUndecided);
             var picker = At(kids, 21);
             var pickerOpen = IsVisible(picker);
             state.PickerForWant = IsForWant(kids);
@@ -216,15 +223,17 @@ namespace ExchangeHelper
             return IntPtr.Zero;
         }
 
-        private OrderBook? ReadBook(IntPtr panelAddress, string marketText, DateTime now)
+        private OrderBook? ReadBook(IntPtr panelAddress, string marketText, double? priceRate, DateTime now, out bool undecided)
         {
+            undecided = false;
             // The market ratio is needed to tell which list is which (see TryReadBookAt), so without it
             // there is no book; it is shown whenever a pair with buyers is selected.
             var expected = ParseMarket(marketText);
             if (expected is null) return null;
-            if (this.settings.BookOffset > 0 && TryReadBookAt(panelAddress, this.settings.BookOffset, expected.Value, out var book))
+            if (this.settings.BookOffset > 0)
             {
-                return book;
+                if (TryReadBookAt(panelAddress, this.settings.BookOffset, expected.Value, priceRate, out var known, out undecided)) return known;
+                if (undecided) return null;
             }
 
             if (now < this.nextCalibration) return null;
@@ -236,7 +245,7 @@ namespace ExchangeHelper
                 var last = BitConverter.ToInt64(bytes, off + 8);
                 var span = last - first;
                 if (first <= 0x10000 || span <= 0 || span % RowSize != 0 || span > RowSize * 64) continue;
-                if (TryReadBookAt(panelAddress, off, expected.Value, out book))
+                if (TryReadBookAt(panelAddress, off, expected.Value, priceRate, out var book, out _))
                 {
                     this.settings.BookOffset = off;
                     return book;
@@ -268,14 +277,15 @@ namespace ExchangeHelper
         ///     Reads the book at <paramref name="offset" />. Rows are always (what the order's owner gives,
         ///     what they get), but which of the two lists holds the buyers depends on the item pair (for
         ///     Alchemy -> Chaos the first list, for Gemcutter's Prism -> Chaos the second). Read the wrong
-        ///     way round, every rate comes out inverted, so the right assignment is the one whose best buyer
-        ///     and best seller are closer to the Market Ratio on a log scale. (The Market Ratio is near the
-        ///     book but not always the best buyer: Prism showed 1 : 5 with the best buyer at 1 : 4.)
+        ///     way round, every rate comes out inverted; <see cref="Pricing.FirstListIsBuyers" /> picks the side.
+        ///     (The Market Ratio is near the book but not always the best buyer: Prism showed 1 : 5 with the
+        ///     best buyer at 1 : 4.) <paramref name="undecided" /> is set when the rows are fine but that fails.
         ///     The stored market rate pair (I Want, I Have) must equal the Market Ratio text, which keeps
         ///     calibration from accepting random memory.
         /// </summary>
-        private static bool TryReadBookAt(IntPtr panelAddress, int offset, double expected, out OrderBook book)
+        private static bool TryReadBookAt(IntPtr panelAddress, int offset, double expected, double? priceRate, out OrderBook book, out bool undecided)
         {
+            undecided = false;
             book = new OrderBook();
             if (!Mem.TryRead<StdVector>(panelAddress + offset, out var firstVector) ||
                 !Mem.TryRead<StdVector>(panelAddress + offset + 0x18, out var secondVector) ||
@@ -290,39 +300,24 @@ namespace ExchangeHelper
             var have = packed >> 16;
             if (want == 0 || have == 0 || !Close((double)have / want, expected)) return false;
 
-            var firstAsBuyers = Distance(first, second, expected);
-            var secondAsBuyers = Distance(second, first, expected);
-            if (firstAsBuyers is null || secondAsBuyers is null ||
-                Math.Abs(firstAsBuyers.Value - secondAsBuyers.Value) < AssignmentMargin)
+            // Buyers give the wanted item and get mine; other sellers give mine and get the wanted item.
+            static double? BuyerRate(List<RawRow> rows) => rows.Count > 0 && !rows[0].Tail ? (double)rows[0].Get / rows[0].Give : null;
+            static double? SellerRate(List<RawRow> rows) => rows.Count > 0 && !rows[0].Tail ? (double)rows[0].Give / rows[0].Get : null;
+            var side = Pricing.FirstListIsBuyers((BuyerRate(first), SellerRate(second)), (BuyerRate(second), SellerRate(first)), expected, priceRate);
+            if (side is not { } firstIsBuyers)
             {
+                undecided = first.Count + second.Count > 0;
                 return false;
             }
 
-            var firstIsBuyers = firstAsBuyers < secondAsBuyers;
             var buyers = firstIsBuyers ? first : second;
             var sellers = firstIsBuyers ? second : first;
 
-            // Buyers give the wanted item and get mine; other sellers give mine and get the wanted item.
             book.Available.AddRange(buyers.Select(r => r.Tail ? new BookRow(double.NaN, r.Count, true) : new BookRow((double)r.Get / r.Give, r.Count, false, r.Get, r.Give)));
             book.Competing.AddRange(sellers.Select(r => r.Tail ? new BookRow(double.NaN, r.Count, true) : new BookRow((double)r.Give / r.Get, r.Count, false, r.Give, r.Get)));
             book.MarketRate = expected;
             book.FirstListIsBuyers = firstIsBuyers;
             return true;
-        }
-
-        /// <summary>
-        ///     Mean log distance of the best buyer and best seller from the market rate, if
-        ///     <paramref name="buyers" /> were the buyers. Null when a side has no rows.
-        /// </summary>
-        private static double? Distance(List<RawRow> buyers, List<RawRow> sellers, double market)
-        {
-            // A side may be empty (nobody buying or selling): use whichever sides exist.
-            var b = buyers.FirstOrDefault(r => !r.Tail);
-            var s = sellers.FirstOrDefault(r => !r.Tail);
-            var terms = new List<double>();
-            if (b.Give != 0) terms.Add(Math.Abs(Math.Log((double)b.Get / b.Give / market)));
-            if (s.Get != 0) terms.Add(Math.Abs(Math.Log((double)s.Give / s.Get / market)));
-            return terms.Count == 0 ? null : terms.Average();
         }
 
         private readonly record struct RawRow(ushort Give, ushort Get, int Count, bool Tail);

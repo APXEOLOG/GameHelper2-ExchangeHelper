@@ -53,7 +53,6 @@ namespace ExchangeHelper
         private void DrawSellList(ExchangeState state, DateTime now)
         {
             if (this.prices == null) return;
-            this.prices.Refresh(now);
             var perExalted = this.prices.ChaosPerExalted;
             var items = SellList.Build(state.OwnedItems, this.prices.Chaos, this.Settings.SellMinExalted * perExalted, out var unpriced);
             var item = this.sell.Advance(items, state.HaveName);

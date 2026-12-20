@@ -97,10 +97,12 @@ namespace ExchangeHelper
                     note = bestHave == 0 ? string.Empty : "odd lot, may fill only partly";
                 }
 
-                if (bestHave == 0 && t.Mode == Mode.Beat)
+                if (t.Mode == Mode.Beat && (bestHave == 0 || TooFar(bestHave, bestWant, t)))
                 {
-                    // No whole-number order fits between this row and the buyers (thin spread, small
-                    // amount): join the row's queue at the closest ratio that doesn't fill now.
+                    // No whole-number order fits between this row and the buyers, or the next step down
+                    // costs too much (17 items at 1 : 1 would go to 16 for 17, 6% less): join the row's
+                    // queue at the closest ratio that doesn't fill now.
+                    note = string.Empty;
                     t = t with { Mode = Mode.Join, Note = t.Name == "Undercut" ? "no room to undercut; queues with the front seller" : $"no room in front; queues with it ({t.Note})" };
                     (bestHave, bestWant) = Search(amount, minHave, t, fill, BookSized);
                     if (bestHave == 0)
@@ -112,7 +114,7 @@ namespace ExchangeHelper
 
                 // With few items the nearest whole-number order can be far from the market (1 item: 3 Divine
                 // when sellers ask 2.10). Nobody fills that, so don't suggest it.
-                if (bestHave > 0 && t.Mode != Mode.Fill && Math.Abs(Math.Log((double)bestHave / bestWant / t.Rate)) > MaxListingGap)
+                if (bestHave > 0 && TooFar(bestHave, bestWant, t))
                 {
                     result.Add(new Suggestion(t.Name, amount, 0, 0, "too few to list near the market"));
                     continue;
@@ -233,13 +235,13 @@ namespace ExchangeHelper
                 }
 
                 var (have, want, note) = Find();
-                if (have == 0 && t.Mode == Mode.Beat)
+                if (t.Mode == Mode.Beat && (have == 0 || TooFar(have, want, t)))
                 {
                     t = t with { Mode = Mode.Join, Note = t.Name == "Outbid" ? "no room to outbid; queues with the front buyer" : $"no room in front; queues with it ({t.Note})" };
                     (have, want, note) = Find();
                 }
 
-                if (have == 0 || (t.Mode != Mode.Fill && Math.Abs(Math.Log((double)have / want / t.Rate)) > MaxListingGap))
+                if (have == 0 || TooFar(have, want, t))
                 {
                     result.Add(new Suggestion(t.Name, 0, 0, 0, "too few to bid near the market"));
                     continue;
@@ -321,6 +323,37 @@ namespace ExchangeHelper
             var have = rows.Max(r => r.HaveLot / Gcd(r.HaveLot, r.WantLot));
             var want = rows.Max(r => r.WantLot / Gcd(r.HaveLot, r.WantLot));
             return new LotLimits(Math.Max(have, MinLot), Math.Max(want, MinLot));
+        }
+
+        /// <summary>The two ways of reading the book's lists must differ at least this much (log scale) to pick one.</summary>
+        private const double AssignmentMargin = 0.05;
+
+        /// <summary>
+        ///     Whether the first list in memory holds the buyers, or null when that can't be told. Read the wrong
+        ///     way round every rate comes out inverted, so the right reading is the one closer to a known rate:
+        ///     the Market Ratio, or near 1 : 1, where both readings are equally close to it, the downloaded price.
+        /// </summary>
+        /// <param name="asBuyers">Best buyer and best seller rates if the first list holds the buyers (null = empty side).</param>
+        /// <param name="asSellers">The same if the second list holds the buyers.</param>
+        /// <param name="market">Market Ratio, my items per wanted item.</param>
+        /// <param name="price">The same from downloaded prices, if known.</param>
+        public static bool? FirstListIsBuyers((double? Buyer, double? Seller) asBuyers, (double? Buyer, double? Seller) asSellers, double market, double? price)
+        {
+            static double? Distance((double? Buyer, double? Seller) sides, double rate)
+            {
+                // A side may be empty (nobody buying or selling): use whichever sides exist.
+                var terms = new[] { sides.Buyer, sides.Seller }.OfType<double>().Select(r => Math.Abs(Math.Log(r / rate))).ToList();
+                return terms.Count == 0 ? null : terms.Average();
+            }
+
+            foreach (var rate in new[] { market, price })
+            {
+                if (rate is not > 0) continue;
+                if (Distance(asBuyers, rate.Value) is not { } first || Distance(asSellers, rate.Value) is not { } second) return null;
+                if (Math.Abs(first - second) >= AssignmentMargin) return first < second;
+            }
+
+            return null;
         }
 
         /// <summary>Greatest common divisor.</summary>
@@ -439,6 +472,10 @@ namespace ExchangeHelper
 
             return targets;
         }
+
+        /// <summary>Whether whole numbers push a listing further than <see cref="MaxListingGap" /> from its target.</summary>
+        private static bool TooFar(int have, int want, Target t) =>
+            t.Mode != Mode.Fill && Math.Abs(Math.Log((double)have / want / t.Rate)) > MaxListingGap;
 
         /// <summary>The most I can ask for <paramref name="have" /> items and still meet the target.</summary>
         private static int MaxWant(int have, Target t) => Math.Min(MaxAmount, t.Mode == Mode.Beat

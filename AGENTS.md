@@ -12,7 +12,7 @@ A GameHelper2 plugin. This repo is cloned into `GameHelper2/Plugins/ExchangeHelp
 | `ExchangeHelperCore.Sell.cs` | The sell list window and the frames around game fields. |
 | `ExchangeHelperCore.Windows.cs` | The buttons next to the exchange and which windows are open (in memory, reset every time the exchange opens). |
 | `SellList.cs` | Pure sell list rules: what to list, the next step, spotting a placed order. Test it on its own. |
-| `PriceCache.cs` | Reads item values from LootValue's `price_cache.json` (sorting, filtering and the low price warning only). |
+| `PriceCache.cs` | Reads item values from LootValue's `price_cache.json` (sorting, filtering, the low price warning, and telling buyers from sellers near 1 : 1). |
 | `Mem.cs` | Read-only memory access through GameHelper's internal SafeMemoryHandle (reflection). Never writes. |
 
 ## Rules
@@ -32,7 +32,7 @@ Order book inside the window object, at the calibrated offset (`0x478` on 1.0.0c
 - `+0x18` std::vector: second list
 - `+0x40` two `u16`: market rate (wanted, offered)
 
-Rows are 16 bytes each, `(owner gives, owner gets)`; a full list (5 rows) ends with the `(0, 0, count)` tail, a short list has no tail, and a side with no orders is an empty vector. **Which vector holds the buyers depends on the item pair** (first for Alchemy -> Chaos, second for Gemcutter's Prism -> Chaos). `ExchangeReader.TryReadBookAt` picks the reading whose best buyer and best seller are closer to the Market Ratio (log scale). Don't assume the Market Ratio equals the best buyer: Prism showed 1 : 5 with the best buyer at 1 : 4. Rows are kept in lowest terms; `BookRow.HaveLot/WantLot` carry them so `Pricing.Limits` can cap suggested lots at the book's largest (the "fills only in whole lots" behaviour is inferred from user reports, not confirmed). If a patch moves the child indexes, update `ExchangeReader` and the summary at the top of that file.
+Rows are 16 bytes each, `(owner gives, owner gets)`; a full list (5 rows) ends with the `(0, 0, count)` tail, a short list has no tail, and a side with no orders is an empty vector. **Which vector holds the buyers depends on the item pair** (first for Alchemy -> Chaos, second for Gemcutter's Prism -> Chaos). `Pricing.FirstListIsBuyers` picks the reading whose best buyer and best seller are closer to the Market Ratio (log scale); near 1 : 1 both are equally close, so it then compares with LootValue's downloaded price, and shows no book when that can't tell either. Don't assume the Market Ratio equals the best buyer: Prism showed 1 : 5 with the best buyer at 1 : 4. Rows are kept in lowest terms; `BookRow.HaveLot/WantLot` carry them so `Pricing.Limits` can cap suggested lots at the book's largest (the "fills only in whole lots" behaviour is inferred from user reports, not confirmed). If a patch moves the child indexes, update `ExchangeReader` and the summary at the top of that file.
 
 ## Comparing targets
 

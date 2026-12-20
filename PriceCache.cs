@@ -9,7 +9,8 @@ namespace ExchangeHelper
 
     /// <summary>
     ///     Item prices from the bundled LootValue plugin's cache file (poe2scout or poe.ninja, refreshed by
-    ///     LootValue). Read-only. Only used to sort and filter the sell list; orders are priced from the live book.
+    ///     LootValue). Read-only. Used to sort and filter the sell list and to tell the book's sides apart near 1 : 1; orders are
+    ///     priced from the live book.
     /// </summary>
     internal sealed class PriceCache
     {
