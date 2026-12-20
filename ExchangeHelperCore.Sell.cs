@@ -39,6 +39,12 @@ namespace ExchangeHelper
             ImGui.BeginDisabled(!this.Settings.ShowSellList);
             ImGui.Checkbox(this.PluginText.Label("settings.sell_auto_copy", "Copy the item name when the item picker opens", "SellAutoCopy"), ref this.Settings.SellAutoCopy);
             ImGuiHelper.ToolTip(this.PluginText.T("settings.sell_auto_copy_tooltip", "When the item picker opens while the sell list is open, the name to search for is put on the clipboard, so you can paste it into the search box. This replaces what you had copied."));
+            if (ImGui.InputFloat(this.PluginText.Label("settings.sell_min", "Hide stacks worth less than (Exalted)", "SellMin"), ref this.Settings.SellMinExalted, 0, 0, "%.1f"))
+            {
+                this.Settings.SellMinExalted = Math.Max(0, this.Settings.SellMinExalted);
+            }
+
+            ImGuiHelper.ToolTip(this.PluginText.T("settings.sell_min_tooltip", "Leaves out items when everything you own of them is worth less than this many Exalted Orbs. 0 lists everything that has a price."));
             ImGui.SliderInt(this.PluginText.Label("settings.sell_warn", "Warn when an order pays less than the usual price by (%)", "SellWarn"), ref this.Settings.SellWarnPercent, 5, 90);
             ImGui.EndDisabled();
             ImGui.Unindent();
@@ -103,7 +109,7 @@ namespace ExchangeHelper
             }
             else if (item == null || guide == null)
             {
-                ImGui.TextWrapped(this.PluginText.T("sell.finished", "Nothing left to sell at this minimum value."));
+                ImGui.TextWrapped(this.PluginText.F("sell.finished", "Nothing left to sell. Stacks worth less than {0:0.#} Exalted are hidden (plugin settings).", this.Settings.SellMinExalted));
             }
             else
             {
@@ -153,13 +159,6 @@ namespace ExchangeHelper
                 }
 
                 ImGui.EndCombo();
-            }
-
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(70);
-            if (ImGui.InputFloat(this.PluginText.Label("sell.min_value", "min. Exalted", "SellMin"), ref this.Settings.SellMinExalted, 0, 0, "%.1f"))
-            {
-                this.Settings.SellMinExalted = Math.Max(0, this.Settings.SellMinExalted);
             }
 
             ImGui.SameLine();

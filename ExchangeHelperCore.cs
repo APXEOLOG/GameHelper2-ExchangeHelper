@@ -144,6 +144,9 @@ namespace ExchangeHelper
                 if (state == null) return;
                 this.MinimizeOnOpen(now);
                 this.Remember(state, now);
+
+                // Reading goes on in the background, so open windows are still open when you come back.
+                if (!IsGameOrOverlayFocused()) return;
                 if (this.Settings.ShowOwnedCount) this.DrawOwned(state);
                 this.DrawColumn(state, now);
                 if (this.Settings.DebugSnapshot && now >= this.nextSnapshot)

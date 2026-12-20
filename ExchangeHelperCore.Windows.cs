@@ -5,6 +5,8 @@
 namespace ExchangeHelper
 {
     using System.Numerics;
+    using System.Runtime.InteropServices;
+    using GameHelper;
     using ImGuiNET;
 
     /// <summary>
@@ -29,6 +31,20 @@ namespace ExchangeHelper
         private DateTime exchangeSeen = DateTime.MinValue;
         private bool pricesOpen;
         private bool sellOpen;
+
+        /// <summary>The overlay counts too: clicking one of its windows takes the focus from the game.</summary>
+        private static bool IsGameOrOverlayFocused()
+        {
+            if (Core.Process.Foreground) return true;
+            _ = GetWindowThreadProcessId(GetForegroundWindow(), out var pid);
+            return pid == (uint)Environment.ProcessId;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
         /// <summary>Back to buttons when the exchange was just opened.</summary>
         private void MinimizeOnOpen(DateTime now)
