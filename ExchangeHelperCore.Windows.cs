@@ -58,7 +58,7 @@ namespace ExchangeHelper
             this.columnPos = new Vector2(
                 right + this.Settings.PanelOffsetX,
                 state.PanelPos.Y + this.Settings.PanelOffsetY);
-            var prices = this.PluginText.T("prices.title", "Prices");
+            var prices = this.PluginText.T("prices.title", "Exchange");
             var sellList = this.PluginText.T("sell.title", "Sell list");
             var width = Math.Max(ImGui.CalcTextSize(prices).X, ImGui.CalcTextSize(sellList).X) + (ImGui.GetStyle().FramePadding.X * 2) + 12;
             if (this.Settings.ShowSuggestions)

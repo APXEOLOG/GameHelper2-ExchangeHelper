@@ -190,7 +190,7 @@ namespace ExchangeHelper
             const ImGuiWindowFlags flags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize |
                                            ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing |
                                            ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove;
-            var visible = ImGui.Begin(this.PluginText.Title("prices.title", "Prices", "ExchangeHelperPanel"), ref this.pricesOpen, flags);
+            var visible = ImGui.Begin(this.PluginText.Title("prices.title", "Exchange", "ExchangeHelperPanel"), ref this.pricesOpen, flags);
             this.EndColumnSlot();
             if (!visible)
             {

@@ -27,7 +27,7 @@
   "settings.sell_min": "Hide stacks worth less than (Exalted)",
   "settings.sell_min_tooltip": "Leaves out items when everything you own of them is worth less than this many Exalted Orbs. 0 lists everything that has a price.",
   "settings.sell_warn": "Warn when an order pays less than the usual price by (%)",
-  "prices.title": "Prices",
+  "prices.title": "Exchange",
   "sell.title": "Sell list",
   "sell.no_prices": "No prices yet. Enable the LootValue plugin: the list uses the prices it downloads.",
   "sell.no_counts": "Click \"I Have\" once, so the game loads how many of each item you own.",

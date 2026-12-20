@@ -2,7 +2,7 @@
 
 A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 **Currency Exchange**. It reads the live order book, suggests prices for selling and buying, and guides you through selling your loot item by item.
 
-When the exchange opens, you see two small buttons in a column next to it: **Prices** and **Sell list**. Click one to open its window in the button's place and turn on what it does; whatever is below moves down. Closing the window (X) brings the button back, and everything starts as buttons again the next time you open the exchange. Nothing is drawn while another program is in front of the game.
+When the exchange opens, you see two small buttons in a column next to it: **Exchange** and **Sell list**. Click one to open its window in the button's place and turn on what it does; whatever is below moves down. Closing the window (X) brings the button back, and everything starts as buttons again the next time you open the exchange. Nothing is drawn while another program is in front of the game.
 
 - **Owned count:** shows how many of the "I Have" item you own, e.g. `(264)`, next to the "I Have" label.
 - **Price suggestions:** a panel next to the exchange window with three orders for the amount you typed into "I Have":
@@ -30,7 +30,7 @@ The order book is read from game memory, so you don't need to hover "Market Rati
 
 ## Buying
 
-When **I Have** is Chaos, Exalted or Divine, the **Prices** window switches to buying: type how many you want into **I Want**, and it shows what to offer for that many.
+When **I Have** is Chaos, Exalted or Divine, the **Exchange** window switches to buying: type how many you want into **I Want**, and it shows what to offer for that many.
 
 | Option | What it does |
 |---|---|
@@ -79,7 +79,7 @@ Needs GameHelper2 **3.0.9 or later**.
 | Setting | Default | Meaning |
 |---|---|---|
 | Show owned count | on | The `(264)` label. Offsets move it. |
-| Offer price suggestions | on | The **Prices** button and its panel. They sit at the right edge of the exchange, or of the item picker while it is open; offsets move both. |
+| Offer price suggestions | on | The **Exchange** button and its panel. They sit at the right edge of the exchange, or of the item picker while it is open; offsets move both. |
 | Also suggest "sell all" orders | on | The "Sell all" column. |
 | May keep up to (%) | 5 | When buying: how many more than typed it may suggest. When selling: how much a suggestion may hold back when a smaller amount rounds better or fits a normal lot. 0 = always sell the full amount. |
 | Compare Exalted / Chaos / Divine | on | The "which currency is best" line. |
