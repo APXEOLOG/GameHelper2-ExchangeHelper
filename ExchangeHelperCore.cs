@@ -44,6 +44,8 @@ namespace ExchangeHelper
 
             this.prices = new PriceCache(Path.Join(this.DllDirectory, "..", "LootValue", "price_cache.json"));
             this.reader = new ExchangeReader(this.Settings, this.prices.Chaos);
+            this.portfolio?.Dispose();
+            this.portfolio = new PortfolioData(this.PortfolioPathname);
             try
             {
                 if (File.Exists(this.RatesPathname))
@@ -64,6 +66,8 @@ namespace ExchangeHelper
         {
             this.reader?.Reset();
             this.reader = null;
+            this.portfolio?.Dispose();
+            this.portfolio = null;
             this.SaveRates();
             this.seenBooks.Clear();
         }
@@ -119,6 +123,7 @@ namespace ExchangeHelper
             ImGui.InputInt(this.PluginText.Label("settings.panel_y", "Panel offset Y", "PanelY"), ref this.Settings.PanelOffsetY);
             ImGui.EndDisabled();
             ImGui.Unindent();
+            this.DrawPortfolioSettings();
             this.DrawSellSettings();
             ImGui.InputInt(this.PluginText.Label("settings.owned_x", "Owned label offset X", "OwnedX"), ref this.Settings.OwnedOffsetX);
             ImGui.InputInt(this.PluginText.Label("settings.owned_y", "Owned label offset Y", "OwnedY"), ref this.Settings.OwnedOffsetY);

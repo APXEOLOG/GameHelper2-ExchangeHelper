@@ -13,6 +13,9 @@ A GameHelper2 plugin. This repo is cloned into `GameHelper2/Plugins/ExchangeHelp
 | `ExchangeHelperCore.Windows.cs` | The buttons next to the exchange and which windows are open (in memory, reset every time the exchange opens). |
 | `SellList.cs` | Pure sell list rules: what to list, the next step, spotting a placed order. Test it on its own. |
 | `PriceCache.cs` | Reads item values from LootValue's `price_cache.json` (sorting, filtering, the low price warning, and telling buyers from sellers near 1 : 1). |
+| `ExchangeHelperCore.Portfolio.cs` | The portfolio window and its settings. |
+| `Portfolio.cs` | Pure portfolio rules: the candidate items with their results in past leagues, ranking, marks. Test it on its own. |
+| `PortfolioData.cs` | Downloads hourly prices from poe2scout in the background. |
 | `Mem.cs` | Read-only memory access through GameHelper's internal SafeMemoryHandle (reflection). Never writes. |
 
 ## Rules
@@ -37,6 +40,14 @@ Rows are 16 bytes each, `(owner gives, owner gets)`; a full list (5 rows) ends w
 ## Comparing targets
 
 `Compare.cs` (pure, testable): `RateStore` learns "unit per 1 item" rates from base-pair books (geometric mean of best buyer and front seller), stores both directions, derives a missing pair through the third base currency, and is saved as `config/rates.json`. `ExchangeHelperCore.Remember` records each book whose "I Want" is a base currency (`seenBooks`, keyed `have|want`, used for `CompareBookMinutes`). `Compare.Targets` takes each remembered target book's best buyer (Instant) and front seller (Undercut) prices for the amount and converts them into the current "I Want"; it deliberately ignores our rounded orders. Base currencies are matched by English name (`RateStore.BaseCurrencies`).
+
+## Portfolio
+
+Hourly prices: `api.poe2scout.com/poe2/Leagues/<league>/Items/<itemId>/History?LogCount=&EndTime=&ReferenceCurrency=divine`; item ids from `Currencies/ByCategory`; past leagues work too. **Always pass a full-hour `EndTime`**: the hours are counted back from it, and without it their labels are up to an hour early. An hour's label is its start.
+
+`Portfolio.Candidates` holds each item's value in Divine on league day 35 divided by day 5, for `PastLeagues`, measured with poe.ninja's daily history (`poe.ninja/poe2/api/economy/exchange/current/details?league=&type=&id=`). When a league ends, measure it again and add it.
+
+Everything is judged by the worse result against Divine and Chaos. An hourly replay of three leagues (days 4-35) showed the candidates doing better over the next 7 days after a 7-day drop of 10% or a 3-day drop of 5%, and worse after a 24-hour jump of 8%, in every league; 24-hour drops said nothing reliable. Don't turn "falling" into a reason to skip an item; only a 40% loss in a week does that (a guess, not measured).
 
 ## Debugging
 

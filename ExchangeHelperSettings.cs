@@ -65,6 +65,12 @@ namespace ExchangeHelper
         /// <summary>Warn when an order pays this much (percent) less than the downloaded price.</summary>
         public int SellWarnPercent = 25;
 
+        /// <summary>Offer the portfolio: items that kept their value in past leagues.</summary>
+        public bool ShowPortfolio = true;
+
+        /// <summary>Download portfolio prices again after this many hours (only while its window is open).</summary>
+        public int PortfolioUpdateHours = 1;
+
         /// <summary>Owned-count label position relative to the right end of the "I Have" label.</summary>
         public int OwnedOffsetX = -30;
 

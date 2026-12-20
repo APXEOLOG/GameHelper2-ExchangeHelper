@@ -1,8 +1,8 @@
 # ExchangeHelper
 
-A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 **Currency Exchange**. It reads the live order book, suggests prices for selling and buying, and guides you through selling your loot item by item.
+A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 **Currency Exchange**. It reads the live order book, suggests prices for selling and buying, guides you through selling your loot item by item, and shows which items keep their value better than basic currency.
 
-When the exchange opens, you see two small buttons in a column next to it: **Exchange** and **Sell list**. Click one to open its window in the button's place and turn on what it does; whatever is below moves down. Closing the window (X) brings the button back, and everything starts as buttons again the next time you open the exchange. Nothing is drawn while another program is in front of the game.
+When the exchange opens, you see three small buttons in a column next to it: **Exchange**, **Sell list** and **Portfolio**. Click one to open its window in the button's place and turn on what it does; whatever is below moves down. Closing the window (X) brings the button back, and everything starts as buttons again the next time you open the exchange. Nothing is drawn while another program is in front of the game.
 
 - **Owned count:** shows how many of the "I Have" item you own, e.g. `(264)`, next to the "I Have" label.
 - **Price suggestions:** a panel next to the exchange window with three orders for the amount you typed into "I Have":
@@ -40,9 +40,24 @@ When **I Have** is Chaos, Exalted or Divine, the **Exchange** window switches to
 
 It never suggests fewer than you typed, but may suggest up to 5% more (the "May keep up to" setting) when that rounds better. For a few cheap items, whole numbers can make you overpay; it then says how much, and how many the same price buys. Trading one base currency for another also counts as buying.
 
+## Portfolio
+
+Basic currency loses value during a league. This window lists items that gained value against Divine in past leagues, with their trend in this one.
+
+- **Columns:** how many you own, the price, the change over 24 hours, 3 and 7 days, a chart of the last week, and how the item did in past leagues (its value on league day 35 compared with day 5; the middle result of three leagues). Hover a row for each league and the daily trade volume. Prices are hourly; each one is the middle of three hours, so a single odd trade doesn't count.
+- **Two numbers** in a cell are against Divine / against Chaos. An item has to beat both to be worth holding, so everything is judged by the worse of the two.
+- **Suggestions:** up to three items are marked with `*`. Past leagues count most. A drop over 3 or 7 days counts a little in an item's favour ("dip") and a fresh jump a little against it ("just jumped"): in all three past leagues, these items did better in the week after a drop and worse after a jump. Items that lost more than 40% in a week, are rarely traded, or cost more than a third of your Divine, Chaos and Exalted aren't suggested.
+- **Time of day** (first 12 league days): these items are usually cheapest at 14:00-17:00 UTC and dearest at 02:00-08:00 UTC, by a few percent. The window shows both in your own time. Later in the league there was no reliable difference.
+- **Buying one:** click it to copy its name, open **I Want** and paste it. The **Exchange** window then suggests what to offer.
+- Divine, Chaos and Exalted are at the bottom for comparison.
+
+Past leagues are no guarantee: there are only three of them, and patches change what items are worth. Trading costs aren't included. After about league day 35 these items did no better than Divine about half the time, and the window says so.
+
+Prices come from [poe2scout](https://poe2scout.com) and run one to two hours behind. They are downloaded only while the window is open, every hour (a setting), and kept in `config/portfolio.json`. The league is the one chosen in the **LootValue** plugin.
+
 ## Sell list
 
-The second window guides you through selling what you own, one item at a time. You do every click and key press.
+This window guides you through selling what you own, one item at a time. You do every click and key press.
 
 1. Open the Currency Exchange, click the **Sell list** button, then click **I Have** once, so the game loads your item counts.
 2. The list shows what you own, most valuable first. Stacks worth less than 5 Exalted in total are left out; you can change that in the plugin settings.
@@ -88,6 +103,8 @@ Needs GameHelper2 **3.0.9 or later**.
 | Compare: "about the same" below (%) | 2 | Smaller differences aren't called a winner. |
 | Wall: times the median row | 5 | A competing row is a wall when its stock is at least this many times the median row... |
 | Wall: minimum stock | 100 | ...and at least this much. |
+| Offer the portfolio | on | The **Portfolio** button and its window. |
+| Download new prices every (hours) | 1 | For the portfolio, only while its window is open. |
 | Offer the sell list | on | The **Sell list** button, its window and its frames. |
 | Hide stacks worth less than (Exalted) | 5 | The whole stack counts, not one item. 0 lists everything that has a price. |
 | Copy the item name when the item picker opens | on | Only while the sell list is open. Replaces what you had copied. |

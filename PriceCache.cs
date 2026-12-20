@@ -32,6 +32,9 @@ namespace ExchangeHelper
         /// <summary>Gets when LootValue downloaded the prices.</summary>
         public DateTime FetchedUtc => this.data?.LastFetchUtc ?? DateTime.MinValue;
 
+        /// <summary>Gets the league the prices are for, as chosen in LootValue (empty when unknown).</summary>
+        public string League => this.data?.League ?? string.Empty;
+
         /// <summary>Gets the Chaos value of a Divine Orb (0 when unknown).</summary>
         public double ChaosPerDivine => this.data?.ChaosPerDivine ?? 0;
 
@@ -78,6 +81,8 @@ namespace ExchangeHelper
 
         private sealed class Snapshot
         {
+            public string League { get; set; } = string.Empty;
+
             public DateTime LastFetchUtc { get; set; }
 
             public double ChaosPerDivine { get; set; }

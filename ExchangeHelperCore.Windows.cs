@@ -25,6 +25,10 @@ namespace ExchangeHelper
         private DateTime exchangeSeen = DateTime.MinValue;
         private bool pricesOpen;
         private bool sellOpen;
+        private bool portfolioOpen;
+
+        /// <summary>Height the portfolio needed in the last frame. The sell list above it leaves that much free.</summary>
+        private float portfolioHeight;
 
         /// <summary>The overlay counts too: clicking one of its windows takes the focus from the game.</summary>
         private static bool IsGameOrOverlayFocused()
@@ -43,7 +47,7 @@ namespace ExchangeHelper
         /// <summary>Back to buttons when the exchange was just opened.</summary>
         private void MinimizeOnOpen(DateTime now)
         {
-            if (now - this.exchangeSeen > ClosedAfter) this.pricesOpen = this.sellOpen = false;
+            if (now - this.exchangeSeen > ClosedAfter) this.pricesOpen = this.sellOpen = this.portfolioOpen = false;
             this.exchangeSeen = now;
         }
 
@@ -60,7 +64,8 @@ namespace ExchangeHelper
                 state.PanelPos.Y + this.Settings.PanelOffsetY);
             var prices = this.PluginText.T("prices.title", "Exchange");
             var sellList = this.PluginText.T("sell.title", "Sell list");
-            var width = Math.Max(ImGui.CalcTextSize(prices).X, ImGui.CalcTextSize(sellList).X) + (ImGui.GetStyle().FramePadding.X * 2) + 12;
+            var portfolioTitle = this.PluginText.T("portfolio.title", "Portfolio");
+            var width = new[] { prices, sellList, portfolioTitle }.Max(t => ImGui.CalcTextSize(t).X) + (ImGui.GetStyle().FramePadding.X * 2) + 12;
             if (this.Settings.ShowSuggestions)
             {
                 if (this.pricesOpen) this.DrawPanel(state);
@@ -71,6 +76,21 @@ namespace ExchangeHelper
             {
                 if (this.sellOpen) this.DrawSellList(state, now);
                 else if (this.ColumnButton(sellList, "Sell", width)) this.sellOpen = true;
+            }
+
+            this.portfolioHeight = 0;
+            if (this.Settings.ShowPortfolio)
+            {
+                if (this.portfolioOpen)
+                {
+                    this.DrawPortfolio(state, now);
+                }
+                else
+                {
+                    var top = this.columnPos.Y;
+                    if (this.ColumnButton(portfolioTitle, "Portfolio", width)) this.portfolioOpen = true;
+                    this.portfolioHeight = this.columnPos.Y - top;
+                }
             }
         }
 

@@ -82,8 +82,8 @@ namespace ExchangeHelper
             string target,
             DateTime now)
         {
-            // Resizable, but it never reaches past the bottom of the screen when the window above it grows.
-            var maxHeight = Math.Max(200, ImGui.GetIO().DisplaySize.Y - this.columnPos.Y - 8);
+            // Resizable, but it never reaches past the bottom of the screen, and leaves room for the portfolio below.
+            var maxHeight = Math.Max(200, ImGui.GetIO().DisplaySize.Y - this.columnPos.Y - this.portfolioHeight - 8);
             ImGui.SetNextWindowPos(this.columnPos);
             ImGui.SetNextWindowSizeConstraints(new Vector2(320, 200), new Vector2(float.MaxValue, maxHeight));
             ImGui.SetNextWindowSize(new Vector2(480, 460), ImGuiCond.FirstUseEver);
@@ -254,7 +254,7 @@ namespace ExchangeHelper
             if (open)
             {
                 var wanted = state.PickerForWant ? target : item.Name;
-                if (this.Settings.SellAutoCopy && wanted != this.autoCopied)
+                if (this.Settings.SellAutoCopy && wanted != this.autoCopied && now - this.portfolioCopiedAt > KeepCopied)
                 {
                     this.autoCopied = wanted;
                     ImGui.SetClipboardText(wanted);
