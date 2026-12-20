@@ -1,8 +1,8 @@
 # ExchangeHelper
 
-A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 **Currency Exchange**. It reads the live order book and helps you price sell orders.
+A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 **Currency Exchange**. It reads the live order book, suggests prices for selling and buying, and guides you through selling your loot item by item.
 
-When the exchange opens, you see two small buttons in a column next to it: **Prices** and **Sell list**. Click one to open its window in the button's place and turn on what it does; whatever is below moves down. Closing the window (X) brings the button back, and everything starts as buttons again the next time you open the exchange.
+When the exchange opens, you see two small buttons in a column next to it: **Prices** and **Sell list**. Click one to open its window in the button's place and turn on what it does; whatever is below moves down. Closing the window (X) brings the button back, and everything starts as buttons again the next time you open the exchange. Nothing is drawn while another program is in front of the game.
 
 - **Owned count:** shows how many of the "I Have" item you own, e.g. `(264)`, next to the "I Have" label.
 - **Price suggestions:** a panel next to the exchange window with three orders for the amount you typed into "I Have":
